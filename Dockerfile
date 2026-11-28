@@ -2,14 +2,15 @@
 #
 # The Docker deliverable of D-24/D-25: the Homematic Manager server (`apps/web`) - the backend of
 # `packages/backend` behind an HTTP/WebSocket host that serves the built UI - as one image on
-# ghcr.io/hobbyquaker/homematic-manager, for linux/amd64, linux/arm64 and linux/arm/v7.
+# ghcr.io/hobbyquaker/homematic-manager, for linux/amd64 and linux/arm64 (node:26-alpine has no
+# linux/arm/v7; the addon and the npm package still run on armv7).
 #
 # Two stages. The first builds the workspace and packs `apps/web` into exactly the tarball that
 # `release-npm.yml` publishes, so the image and the npm package of one version contain the same
 # program. The second installs that tarball globally into a plain `node:26-alpine`.
 #
 # The build stage is pinned to `$BUILDPLATFORM`, so it runs natively even when the image being
-# produced is arm64 or arm/v7: everything in the tarball is JavaScript, and cross-compiling nothing
+# produced is arm64: everything in the tarball is JavaScript, and cross-compiling nothing
 # is much faster than running tsc and vite under qemu. Only the small `npm install -g` of the
 # runtime stage is emulated.
 #

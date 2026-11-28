@@ -27,7 +27,7 @@ Kopiervorgang — siehe [docs/moving-between-installs.md](docs/moving-between-in
 | **Addon auf openccu-lite** ([Anleitung](docs/openccu-lite.md)) | [openccu-lite](https://github.com/hobbyquaker/openccu-lite), die CCU-Firmware ohne ReGaHSS — `aarch64`, `x86_64` | im Addon-Katalog des Systems installieren (_Zusatzsoftware → Katalog_); das Paket ist dasselbe wie für die CCU | `/usr/local/hmm/config.json` |
 | **Desktop-App** ([Anleitung](docs/install-electron.md)) | Windows 10+ (x64, arm64), macOS 12+ (universal), Linux glibc 2.31+ (x64, arm64) | Installer bzw. AppImage/deb/dmg aus dem [Release](https://github.com/hobbyquaker/homematic-manager/releases/latest) | `%APPDATA%\Homematic Manager\config.json`, `~/Library/Application Support/Homematic Manager/config.json`, `~/.config/Homematic Manager/config.json` |
 | **Server im LXC** ([Anleitung](docs/install-lxc.md)) — die empfohlene Serverinstallation | Proxmox-Container, Debian 12/13, oder jeder Linux-Host mit Node ≥ 22.12 | `npm install -g homematic-manager` + `homematic-manager-web --install` | `/var/lib/homematic-manager/config.json`, Dienstoptionen in `/etc/homematic-manager/config.env` |
-| **Docker** ([Anleitung](docs/install-docker.md)) | `linux/amd64`, `linux/arm64`, `linux/arm/v7` | `docker run … ghcr.io/hobbyquaker/homematic-manager:latest` | `/data/config.json` im Volume |
+| **Docker** ([Anleitung](docs/install-docker.md)) | `linux/amd64`, `linux/arm64` | `docker run … ghcr.io/hobbyquaker/homematic-manager:latest` | `/data/config.json` im Volume |
 
 **Das npm-Paket heißt `homematic-manager`** (D-33) — derselbe Name, unter dem 2.x auf npm lag. Wer
 dort einmal `npm install -g homematic-manager` gemacht hat, bekommt damit jetzt also **den Server und
@@ -203,7 +203,7 @@ moving between them is a copy (D-25):
 | [Addon on openccu-lite](docs/openccu-lite.md) | [openccu-lite](https://github.com/hobbyquaker/openccu-lite), the CCU firmware without ReGaHSS — `aarch64`, `x86_64` | installed from the system's addon catalogue (_Addons → Catalogue_); the same package as on a CCU | `/usr/local/hmm/config.json` |
 | [Desktop app](docs/install-electron.md) | Windows 10+, macOS 12+, Linux glibc 2.31+ | installer / AppImage / deb / dmg from the [release](https://github.com/hobbyquaker/homematic-manager/releases/latest) | `%APPDATA%\Homematic Manager`, `~/Library/Application Support/Homematic Manager`, `~/.config/Homematic Manager` |
 | [Server in an LXC](docs/install-lxc.md) (recommended) | Proxmox / Debian 12+ / any Linux with Node ≥ 22.12 | `npm install -g homematic-manager` then `homematic-manager-web --install` | `/var/lib/homematic-manager/config.json` |
-| [Docker](docs/install-docker.md) | `amd64`, `arm64`, `arm/v7` | `docker run … ghcr.io/hobbyquaker/homematic-manager:latest` | `/data/config.json` |
+| [Docker](docs/install-docker.md) | `amd64`, `arm64` | `docker run … ghcr.io/hobbyquaker/homematic-manager:latest` | `/data/config.json` |
 
 The npm package is **`homematic-manager`** (D-33), the name 2.x had on npm — so anyone who once ran
 `npm install -g homematic-manager` gets the server now, not the desktop app; that one is an installer

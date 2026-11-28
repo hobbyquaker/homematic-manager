@@ -248,7 +248,7 @@ failing never blocks or rolls back the others, and any one can be re-run alone:
 | ---------------------- | ------------------------------------------------------------------------------ | ------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
 | `release-electron.yml` | the installers for the three platforms, attached to the release                | push of a `v*` tag | `workflow_dispatch` with `tag` = the existing tag, e.g. `v3.0.0-beta.1`                                                      |
 | `release-npm.yml`      | the npm package, published with **trusted publishing** (OIDC, no token secret) | push of a `v*` tag | the same                                                                                                                     |
-| `release-docker.yml`   | the multi-arch image to ghcr.io (`amd64`, `arm64`, `arm/v7`)                   | push of a `v*` tag | the same                                                                                                                     |
+| `release-docker.yml`   | the multi-arch image to ghcr.io (`amd64`, `arm64`)                             | push of a `v*` tag | the same                                                                                                                     |
 | `release-addon.yml`    | the three addon packages, attached to the release                              | push of a `v*` tag | the same; and inside it `fail-fast: false` per architecture, so a broken `armv7l` runtime still ships the two glibc packages |
 
 Whichever workflow gets there first **creates the GitHub release as a draft**, and the others attach

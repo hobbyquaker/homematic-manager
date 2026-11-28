@@ -60,7 +60,7 @@ jobs:
           TAG: ${{ inputs.tag || github.ref_name }}
         run: echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
 
-      # arm64 and arm/v7 are emulated. Only the runtime stage's `npm install -g` runs under
+      # arm64 is emulated (armv7 is no image since 3.9.1: the official node images stopped building it). Only the runtime stage's `npm install -g` runs under
       # qemu - the Dockerfile pins its build stage to $BUILDPLATFORM - so this stays minutes,
       # not hours.
       - uses: docker/setup-qemu-action@v3
@@ -95,7 +95,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
-          platforms: linux/amd64,linux/arm64,linux/arm/v7
+          platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

@@ -165,8 +165,8 @@ jobs:
   docker-image:
     # D-25: the third install type. The image is the one artefact whose content is decided entirely
     # outside the test suites - by the Dockerfile, the `.dockerignore` and what `npm install -g` of
-    # the packed tarball produces - so it is built and started on every push, for linux/amd64 only
-    # (the arm builds are emulated and belong to the tag). It has already caught the class of bug
+    # the packed tarball produces - so it is built and started on every push for linux/amd64, and
+    # built for linux/arm64 (emulated, not started) at the end. It has already caught the class of bug
     # that only shows up in a global install; see 6746180.
     name: Docker image
     runs-on: ubuntu-latest
@@ -218,6 +218,18 @@ jobs:
           output-file: /tmp/docker.cdx.json
           upload-artifact: false
           upload-release-assets: false
+
+      # The release builds arm64 as well, emulated: built here too (not loaded, not run), so a base image
+      # without that platform fails on a push and not at the tag - node:26-alpine has no arm/v7, and
+      # v3.9.0's Docker release found that out at the tag.
+      - uses: docker/setup-qemu-action@v3
+      - name: Build for linux/arm64 too, emulated, without pushing
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/arm64
+          push: false
+          provenance: false
 
       - uses: actions/upload-artifact@v7
         with:

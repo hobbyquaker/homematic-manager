@@ -34,8 +34,8 @@ describe('the openccu-lite manifest', () => {
         // user-facing text carries no internal ids
         // the note is the users' text, the technical text what it needs (occulited task 188)
         const technical = manifest.runtime.technical as Record<string, string>;
-        expect(technical.de).toMatch(/\/usr\/local\/hmm/);
-        expect(technical.en).toMatch(/\/usr\/local\/hmm/);
+        expect(technical['de']).toMatch(/\/usr\/local\/hmm/);
+        expect(technical['en']).toMatch(/\/usr\/local\/hmm/);
         for (const text of [
             ...Object.values(manifest.runtime.note as Record<string, string>),
             ...Object.values(technical),

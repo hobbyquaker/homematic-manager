@@ -54,6 +54,19 @@ describe('tabsForInterface', () => {
         expect(tabsForInterface('')).not.toContain('rssi');
     });
 
+    /** B-107: an addon's interface (Logic's) has no links, and its method list says so. */
+    it('leaves the Links tab out where an unknown interface lists no getLinks', () => {
+        expect(tabsForInterface('custom', {methods: ['listDevices', 'getParamset']})).toEqual([
+            'devices',
+            'console',
+            'messages',
+            'events',
+        ]);
+        expect(tabsForInterface('custom', {methods: ['getLinks']})).toContain('links');
+        expect(tabsForInterface('custom', {methods: undefined})).toContain('links');
+        expect(tabsForInterface('BidCos-Wired', {methods: []})).toContain('links');
+    });
+
     /**
      * Task 57: the heating groups live on VirtualDevices and only on openccu-lite, whose system API
      * makes them. Without that API the interface keeps the set it always had; with it the Groups tab

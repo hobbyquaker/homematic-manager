@@ -325,6 +325,8 @@ export const UI_MESSAGES: MessageCatalogue = {
     },
     // `{count} devices` is core's own plural key and is used as it is.
     'Duty cycle {value} %': {de: 'Duty Cycle {value} %', en: 'Duty cycle {value} %'},
+    // B-107: the addon an interface of an openccu-lite system comes from (Logic's)
+    'Addon {id}': {de: 'Addon {id}', en: 'Addon {id}'},
     // Task 38: the popup's callback line - why an interface has no callback, and what a container must publish.
     'Callback port {port} is in use': {de: 'Callback-Port {port} ist belegt', en: 'Callback port {port} is in use'},
     'Callback port {port} cannot be opened': {
@@ -1031,6 +1033,11 @@ export const UI_MESSAGES: MessageCatalogue = {
     'An extra interface is connected once it is ticked here': {
         de: 'Eine zusätzliche Schnittstelle wird verbunden, sobald sie hier angehakt ist',
         en: 'An extra interface is connected once it is ticked here',
+    },
+    // B-107: on openccu-lite the system says which interfaces there are
+    'On openccu-lite every interface the system offers is connected, those of addons too; this list is for a CCU': {
+        de: 'Auf openccu-lite wird jede Schnittstelle verbunden, die das System anbietet, auch die von Addons; diese Liste gilt für eine CCU',
+        en: 'On openccu-lite every interface the system offers is connected, those of addons too; this list is for a CCU',
     },
     'Host name or address of the CCU': {
         de: 'Hostname oder Adresse der CCU',

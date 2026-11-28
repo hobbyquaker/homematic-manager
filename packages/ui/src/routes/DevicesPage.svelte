@@ -16,6 +16,7 @@
         isSmokeGroupAddress,
         lowestFreeSmokeGroup,
         offersConfigMaintenance,
+        offersMethod,
         parseRoles,
         receiverLabel,
         smokeGroupAddress,
@@ -425,13 +426,20 @@
     const radioModule = $derived(oneDevice !== '' && (index?.isRadioModule(oneDevice) ?? false));
     /** Task 58: a synthesised smoke group row is no device the interface could delete or replace. */
     const realDevice = $derived(oneDevice !== '' && !isSmokeGroupAddress(oneDevice) ? oneDevice : '');
-    const canDelete = $derived(realDevice !== '' && !dontDelete && !radioModule);
+    const listedMethods = $derived(readable ? stores.interfaces.methodsOf(interfaceName) : undefined);
+    const canDelete = $derived(
+        realDevice !== '' && !dontDelete && !radioModule && offersMethod(interfaceType, 'deleteDevice', listedMethods),
+    );
+    const canReplace = $derived(
+        realDevice !== '' && !dontDelete && !radioModule && offersMethod(interfaceType, 'replaceDevice', listedMethods),
+    );
+    /** B-107: an addon's interface (Logic's) has no `reportValueUsage`, and says so in its method list. */
+    const offersUsage = $derived(offersMethod(interfaceType, 'reportValueUsage', listedMethods));
     const isBidcos = $derived(interfaceType.startsWith('BidCos'));
     /**
      * `restoreConfigToDevice` and `clearConfigCache` are BidCos methods, as the 2.x menu classes
      * said - and task 115: only where the interface lists them. hs485d of an eQ-3 CCU3 has neither.
      */
-    const listedMethods = $derived(readable ? stores.interfaces.methodsOf(interfaceName) : undefined);
     const canRestore = $derived(
         offersConfigMaintenance(interfaceName, interfaceType, 'restoreConfigToDevice', listedMethods),
     );
@@ -443,11 +451,24 @@
         }
         return isBidcos ? t('This interface does not offer this method') : reasonFor('bidcos');
     }
-    /** Task 28: VirtualDevices and CUxD have no install mode, so there is nothing to pair there. */
-    const canPair = $derived(canPairDevices(interfaceType));
+    /**
+     * Task 28: VirtualDevices and CUxD have no install mode, so there is nothing to pair there - nor
+     * on an interface whose method list lacks `setInstallMode` (B-107: Logic's variables and programs).
+     */
+    const canPair = $derived(canPairDevices(interfaceType, listedMethods));
 
-    function reasonFor(kind: 'device' | 'channel' | 'delete' | 'bidcos'): string {
-        switch (kind) {
+    function reasonFor(kind: 'device' | 'channel' | 'delete' | 'replace' | 'remove' | 'bidcos'): string {
+        // B-107: a device that could go, on an interface without the method
+        if (
+            (kind === 'replace' || kind === 'remove') &&
+            realDevice !== '' &&
+            !dontDelete &&
+            !radioModule &&
+            !offersMethod(interfaceType, kind === 'replace' ? 'replaceDevice' : 'deleteDevice', listedMethods)
+        ) {
+            return t('This interface does not offer this method');
+        }
+        switch (kind === 'replace' || kind === 'remove' ? 'delete' : kind) {
             case 'device':
                 return t('Select a device');
             case 'channel':
@@ -923,13 +944,32 @@
                     {id: 'assign:room', label: `${t('Assign to room')}…`, disabled: !taxonomy.writable},
                     {id: 'assign:function', label: `${t('Assign to function')}…`, disabled: !taxonomy.writable},
                     {id: 'sep3', separator: true},
-                    {id: 'replace', label: t('Replace'), disabled: dontDeleteOf(menuAddress)},
-                    {id: 'delete', label: t('Delete'), danger: true, disabled: dontDeleteOf(menuAddress)},
+                    {
+                        id: 'replace',
+                        label: t('Replace'),
+                        disabled:
+                            dontDeleteOf(menuAddress) || !offersMethod(interfaceType, 'replaceDevice', listedMethods),
+                    },
+                    {
+                        id: 'delete',
+                        label: t('Delete'),
+                        danger: true,
+                        disabled:
+                            dontDeleteOf(menuAddress) || !offersMethod(interfaceType, 'deleteDevice', listedMethods),
+                    },
                 ]
               : [
                     {id: 'rename', label: t('Rename'), disabled: !renamable(menuAddress)},
-                    {id: 'usage1', label: 'reportValueUsage 1', disabled: isMaintenanceAddress(menuAddress)},
-                    {id: 'usage0', label: 'reportValueUsage 0', disabled: isMaintenanceAddress(menuAddress)},
+                    {
+                        id: 'usage1',
+                        label: 'reportValueUsage 1',
+                        disabled: isMaintenanceAddress(menuAddress) || !offersUsage,
+                    },
+                    {
+                        id: 'usage0',
+                        label: 'reportValueUsage 0',
+                        disabled: isMaintenanceAddress(menuAddress) || !offersUsage,
+                    },
                     {id: 'sep1', separator: true},
                     ...(menuParamsets.length === 0 ? [] : [...menuParamsets, {id: 'sep2', separator: true}]),
                     {id: 'assign:room', label: `${t('Assign to room')}…`, disabled: !taxonomy.writable},
@@ -1098,16 +1138,16 @@
                 <ToolbarButton
                     title="reportValueUsage 1"
                     icon="⇩"
-                    disabled={channelSelection.length === 0}
-                    reason={reasonFor('channel')}
+                    disabled={channelSelection.length === 0 || !offersUsage}
+                    reason={offersUsage ? reasonFor('channel') : t('This interface does not offer this method')}
                     testId="devices-usage-1"
                     onclick={() => void reportValueUsage(1)}
                 />
                 <ToolbarButton
                     title="reportValueUsage 0"
                     icon="⇧"
-                    disabled={channelSelection.length === 0}
-                    reason={reasonFor('channel')}
+                    disabled={channelSelection.length === 0 || !offersUsage}
+                    reason={offersUsage ? reasonFor('channel') : t('This interface does not offer this method')}
                     testId="devices-usage-0"
                     onclick={() => void reportValueUsage(0)}
                 />
@@ -1147,8 +1187,8 @@
                 <ToolbarButton
                     title={t('Replace device')}
                     icon="⇄"
-                    disabled={!canDelete}
-                    reason={reasonFor('delete')}
+                    disabled={!canReplace}
+                    reason={reasonFor('replace')}
                     testId="devices-replace"
                     onclick={() => openReplace(oneDevice)}
                 />
@@ -1156,7 +1196,7 @@
                     title={t('Delete device')}
                     icon="🗑"
                     disabled={!canDelete}
-                    reason={reasonFor('delete')}
+                    reason={reasonFor('remove')}
                     testId="devices-delete"
                     onclick={() => openDelete(oneDevice)}
                 />

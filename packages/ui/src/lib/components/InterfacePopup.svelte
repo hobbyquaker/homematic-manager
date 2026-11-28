@@ -46,6 +46,8 @@
         tlsLabel?: string;
         devicesLabel?: (count: number) => string;
         dutyCycleLabel?: (value: number) => string;
+        /** B-107: the addon an interface comes from, in the item's second line. */
+        addonLabel?: (id: string) => string;
         /**
          * Task 38: the host runs in a container and its callback servers listen beyond the loopback
          * (`AppConfig.publishCallbackPorts`), so every callback URL says its port must be published.
@@ -93,6 +95,7 @@
         tlsLabel = 'TLS',
         devicesLabel = (count: number) => `${String(count)} devices`,
         dutyCycleLabel = (value: number) => `Duty cycle ${String(value)} %`,
+        addonLabel = (id: string) => `Addon ${id}`,
         publishCallbackPorts = false,
         callbackPortInUseLabel = (port: number) => `Callback port ${String(port)} is in use`,
         callbackPortFailedLabel = (port: number) => `Callback port ${String(port)} cannot be opened`,
@@ -171,6 +174,7 @@
             tls: tlsLabel,
             devices: devicesLabel,
             dutyCycle: dutyCycleLabel,
+            addon: addonLabel,
         }).join(' · ');
     }
 

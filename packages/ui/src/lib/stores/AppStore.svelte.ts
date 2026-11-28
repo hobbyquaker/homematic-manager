@@ -318,6 +318,13 @@ export class AppStore {
         this.setTheme(THEME_CHOICES[(index + 1) % THEME_CHOICES.length] ?? 'system');
     }
 
+    /**
+     * B-107: whether the backend follows an interface the configuration does not list - one an
+     * openccu-lite system offers (an addon's, like Logic's). `undefined` while that is not known yet.
+     * `Stores` answers it from the interface states.
+     */
+    offeredInterface: (name: string) => boolean | undefined = () => undefined;
+
     /** The interfaces the configuration asks for, user-defined ones included. */
     get configuredInterfaces(): string[] {
         return this.config?.connection.interfaces ?? [];
@@ -482,9 +489,13 @@ export class AppStore {
         }
         // The store is a selection the configuration does not list; `Stores.start` sends it back
         // to the first interface when there turns out to be no store behind the hash.
+        // B-107: an interface the system offers beside the configured ones is a selection too; while
+        // the states are not known yet `Stores.start` decides it
         if (
             !this.storeSelected &&
-            (this.selectedInterface === '' || !config.connection.interfaces.includes(this.selectedInterface))
+            (this.selectedInterface === '' ||
+                (!config.connection.interfaces.includes(this.selectedInterface) &&
+                    this.offeredInterface(this.selectedInterface) === false))
         ) {
             this.selectedInterface = config.connection.interfaces[0] ?? '';
         }

@@ -229,6 +229,7 @@
             portLabel={t('Port')}
             devicesLabel={(count) => t('{count} devices', {count}, count)}
             dutyCycleLabel={(value) => t('Duty cycle {value} %', {value})}
+            addonLabel={(id) => t('Addon {id}', {id})}
             publishCallbackPorts={app.config?.publishCallbackPorts === true}
             callbackPortInUseLabel={(port) => t('Callback port {port} is in use', {port: String(port)})}
             callbackPortFailedLabel={(port) => t('Callback port {port} cannot be opened', {port: String(port)})}

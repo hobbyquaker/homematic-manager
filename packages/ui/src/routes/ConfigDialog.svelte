@@ -1106,6 +1106,14 @@
                                     <small class="hmm-config-help" data-testid="config-interfaces-hint"
                                         >{t('An extra interface is connected once it is ticked here')}</small
                                     >
+                                    {#if liteHost}
+                                        <!-- B-107: lite-rpc follows the system's own interface list -->
+                                        <small class="hmm-config-help" data-testid="config-interfaces-lite"
+                                            >{t(
+                                                'On openccu-lite every interface the system offers is connected, those of addons too; this list is for a CCU',
+                                            )}</small
+                                        >
+                                    {/if}
                                 </span>
                             </div>
 

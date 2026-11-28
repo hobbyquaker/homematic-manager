@@ -83,6 +83,8 @@ export class Stores {
     readonly shell: ShellEmbedding;
     /** B-42: set once `start()` has selected the first interface. */
     #started = false;
+    /** B-107: the unsubscribe of the listener that follows the system's interface list. */
+    readonly #offInterfaces: () => void;
 
     constructor(transport: Transport, options: StoresOptions = {}) {
         this.transport = transport;
@@ -120,6 +122,17 @@ export class Stores {
         });
         this.console = new ConsoleStore(transport, this.notices);
         this.changeSet = new ChangeSetStore(transport, this.notices, this.rpcLog);
+        // B-107: the interfaces an openccu-lite system offers beside the configured ones
+        this.app.offeredInterface = (name) =>
+            this.interfaces.known ? this.interfaces.get(name) !== undefined : undefined;
+        // B-107: an interface the system no longer offers (an addon removed) is no selection; the
+        // listener runs after the interface store's, which has the new states by then
+        this.#offInterfaces = transport.on('interfaces.changed', () => {
+            const selected = this.app.selectedInterface;
+            if (this.#started && !this.app.storeSelected && this.#present(selected) !== selected) {
+                void this.selectInterface(this.#present(selected));
+            }
+        });
         // B-42: the address bar, back and forward switch the interface through the hash; the
         // data of the new interface is loaded as for the picker. Not before `start()` has
         // chosen the first one: that choice loads what it needs itself.
@@ -143,8 +156,13 @@ export class Stores {
         if (this.app.storeSelected) {
             return storeTabs(this.taxonomy.state);
         }
-        return tabsForInterface(this.interfaces.typeOf(this.app.selectedInterface), {
+        const type = this.interfaces.typeOf(this.app.selectedInterface);
+        return tabsForInterface(type, {
             heatingGroups: this.groups.offered,
+            // B-107: only an interface the table does not know is asked what it offers
+            ...(type === 'custom' && this.interfaces.readable(this.app.selectedInterface)
+                ? {methods: this.interfaces.methodsOf(this.app.selectedInterface)}
+                : {}),
         });
     }
 
@@ -206,10 +224,20 @@ export class Stores {
      * that is there instead - or the one asked for, when none is.
      */
     #present(interfaceName: string): string {
-        if (interfaceName === '' || this.app.storeSelected || !this.interfaces.isAbsent(interfaceName)) {
+        if (interfaceName === '' || this.app.storeSelected) {
             return interfaceName;
         }
-        return this.app.configuredInterfaces.find((name) => !this.interfaces.isAbsent(name)) ?? interfaceName;
+        const configured = this.app.configuredInterfaces;
+        // B-107: a name neither the configuration nor the system has - an addon's interface after its
+        // removal, an old bookmark - is no interface either
+        const known = configured.includes(interfaceName) || this.app.offeredInterface(interfaceName) !== false;
+        if (known && !this.interfaces.isAbsent(interfaceName)) {
+            return interfaceName;
+        }
+        return (
+            configured.find((name) => !this.interfaces.isAbsent(name)) ??
+            (known ? interfaceName : (configured[0] ?? interfaceName))
+        );
     }
 
     /** What follows a switch of `app.selectedInterface`, by the picker or by the hash (B-42). */
@@ -256,6 +284,7 @@ export class Stores {
     }
 
     dispose(): void {
+        this.#offInterfaces();
         this.shell.dispose();
         this.radio.dispose();
         this.host.dispose();

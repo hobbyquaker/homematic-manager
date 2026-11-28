@@ -136,6 +136,8 @@ export interface DetailLabels {
     readonly tls: string;
     readonly devices: (count: number) => string;
     readonly dutyCycle: (value: number) => string;
+    /** B-107: the addon that provides the interface (lite-addon-logic's `Logic`). */
+    readonly addon?: (id: string) => string;
 }
 
 /**
@@ -158,6 +160,9 @@ export function detailParts(
             : [state.protocol, `${labels.port} ${String(state.port)}`];
     if (state.tls === true) {
         parts.push(labels.tls);
+    }
+    if (state.addon !== undefined && state.addon !== '') {
+        parts.push(labels.addon?.(state.addon) ?? state.addon);
     }
     if (details?.devices !== undefined) {
         parts.push(labels.devices(details.devices));

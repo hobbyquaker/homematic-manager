@@ -121,6 +121,18 @@ describe('the second line of an item', () => {
         ).toEqual(['lite-rpc', 'lite.lan:443', 'TLS', '3 Geräte']);
     });
 
+    /** B-107: an interface an openccu-lite addon provides names the addon. */
+    it('names the addon an interface comes from, with the label or bare', () => {
+        const logic = state('Logic', {type: 'custom', lite: true, host: 'lite.lan', port: 80, addon: 'logic'});
+        expect(detailParts(logic, {devices: 2}, {...labels, addon: (id) => `Addon ${id}`})).toEqual([
+            'lite-rpc',
+            'lite.lan:80',
+            'Addon logic',
+            '2 Geräte',
+        ]);
+        expect(detailParts(logic, undefined, labels)).toEqual(['lite-rpc', 'lite.lan:80', 'logic']);
+    });
+
     it('names the encryption when the connection is encrypted', () => {
         expect(detailParts(state('BidCos-RF', {port: 42_001, tls: true}), undefined, labels)).toEqual([
             'xmlrpc',

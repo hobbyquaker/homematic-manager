@@ -7,7 +7,7 @@
  * parsing is now a pure function with tests instead of three copies inline.
  */
 
-import type {MetaState} from '@homematic-manager/core';
+import {offersMethod, type MetaState} from '@homematic-manager/core';
 
 /** The six tabs of 2.7, in the order the tab bar shows them. */
 export const TAB_IDS = ['devices', 'links', 'rssi', 'console', 'messages', 'events'] as const;
@@ -97,6 +97,11 @@ export interface TabOptions {
      * process cannot be reached yet, and the groups can still be edited).
      */
     readonly heatingGroups?: boolean;
+    /**
+     * B-107: the interface's `system.listMethods`, where it gave one. An interface the table does not
+     * know - an addon's own, like Logic's - has the Links tab only when it lists `getLinks`.
+     */
+    readonly methods?: readonly string[] | undefined;
 }
 
 /**
@@ -126,6 +131,8 @@ export function tabsForInterface(interfaceType: string, options: TabOptions = {}
             if (/hmip/i.test(interfaceType)) {
                 return ['devices', 'links', 'rssi', 'console', 'messages', 'events'];
             }
-            return ['devices', 'links', 'console', 'messages', 'events'];
+            return offersMethod(interfaceType, 'getLinks', options.methods)
+                ? ['devices', 'links', 'console', 'messages', 'events']
+                : ['devices', 'console', 'messages', 'events'];
     }
 }

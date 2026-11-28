@@ -6,6 +6,7 @@
  */
 
 import fs from 'node:fs/promises';
+import type {IncomingMessage, ServerResponse} from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -27,6 +28,58 @@ const DEVICES = {
         {ADDRESS: 'LEQ1:1', TYPE: 'SWITCH', PARENT: 'LEQ1', VERSION: 1},
     ],
 };
+
+/** B-107: lite-addon-logic's interface process - its methods, and a variable as a device. */
+const LOGIC_METHODS = [
+    'getDeviceDescription',
+    'getParamset',
+    'getParamsetDescription',
+    'getServiceMessages',
+    'getValue',
+    'getVersion',
+    'init',
+    'listDevices',
+    'ping',
+    'putParamset',
+    'setValue',
+    'system.listMethods',
+    'system.multicall',
+];
+const LOGIC_DEVICES = [
+    {ADDRESS: 'SV0000001', TYPE: 'LOGIC_VARIABLE', VERSION: 1, CHILDREN: ['SV0000001:0', 'SV0000001:1']},
+    {ADDRESS: 'SV0000001:0', TYPE: 'MAINTENANCE', PARENT: 'SV0000001', VERSION: 1},
+    {ADDRESS: 'SV0000001:1', TYPE: 'VARIABLE', PARENT: 'SV0000001', VERSION: 1},
+];
+
+/**
+ * B-107: FakeBox answers no `system.listMethods`; the system forwards it to the process, which
+ * answers its list. This lets the fake answer it for the interfaces named, and everything else as
+ * before.
+ */
+function answerListMethods(box: FakeBox, methods: Record<string, string[]>): void {
+    const inner = box as unknown as {
+        handle: (req: IncomingMessage, res: ServerResponse) => Promise<void>;
+        body: (req: IncomingMessage) => Promise<unknown>;
+    };
+    const handle = inner.handle.bind(box);
+    const body = inner.body.bind(box);
+    const read = new WeakMap<IncomingMessage, unknown>();
+    inner.body = (req) => (read.has(req) ? Promise.resolve(read.get(req)) : body(req));
+    inner.handle = async (req, res) => {
+        const match = /^\/api\/rpc\/v1\/json\/([^/?]+)/.exec(req.url ?? '');
+        const list = match === null ? undefined : methods[decodeURIComponent(match[1] ?? '')];
+        if (req.method === 'POST' && list !== undefined) {
+            const call = (await body(req)) as {method?: string; id?: unknown} | undefined;
+            read.set(req, call);
+            if (!Array.isArray(call) && call?.method === 'system.listMethods') {
+                res.writeHead(200, {'Content-Type': 'application/json'});
+                res.end(JSON.stringify({jsonrpc: '2.0', id: call.id, result: list}));
+                return;
+            }
+        }
+        await handle(req, res);
+    };
+}
 
 let dir: string;
 let fake: FakeBox;
@@ -288,6 +341,34 @@ describe('the addon on an openccu-lite system (task 107)', () => {
         ).toBe(true);
     });
 
+    it("connects every interface the system offers on the system itself, an addon's too (B-107)", async () => {
+        await fake.stop();
+        fake = new FakeBox({
+            token: 'olt_test',
+            interfaces: ['HmIP-RF', 'BidCos-RF', 'Logic'],
+            devices: {...DEVICES, Logic: LOGIC_DEVICES},
+            meta: {revision: 3, objects: {}, enums: {}},
+        });
+        await fake.start();
+        await fs.writeFile(path.join(tokenDir, 'hmm.api'), 'olt_test\n');
+        const h = await openOnSystem();
+        await h.backend.request('config.set', localConnection() as never);
+        await until(() =>
+            h.events.some(
+                (event) =>
+                    event.name === 'devices.changed' &&
+                    (event.payload as {interfaceName: string}).interfaceName === 'Logic',
+            ),
+        );
+        const states = await h.backend.request('interfaces.list');
+        expect(states.map((state) => [state.name, state.lite, state.connected])).toEqual([
+            ['HmIP-RF', true, true],
+            ['BidCos-RF', true, true],
+            ['Logic', true, true],
+        ]);
+        expect(await h.backend.request('devices.list', 'Logic')).toHaveLength(3);
+    });
+
     it("answers the system's times on the system itself, as on a remote connection (task 68)", async () => {
         await fake.stop();
         fake = new FakeBox({
@@ -371,6 +452,63 @@ describe('a remote openccu-lite connection (task 72)', () => {
                     /lite-rpc with the API token/.test((event.payload as {message: string}).message),
             ),
         ).toBe(true);
+    });
+
+    it('offers the interface of an addon the system runs, with what it lists, and forgets it when it goes (B-107)', async () => {
+        answerListMethods(fake, {Logic: LOGIC_METHODS});
+        const h = await open();
+        await h.backend.request('config.set', liteConnection() as never);
+        await until(() => h.events.filter((event) => event.name === 'devices.changed').length >= 2);
+        await until(() => fake.streamsOpened >= 1);
+
+        // an addon installed while the app runs: it is there without a reconnect
+        fake.addInterface('Logic', {devices: LOGIC_DEVICES});
+        await until(() =>
+            h.events.some(
+                (event) =>
+                    event.name === 'devices.changed' &&
+                    (event.payload as {interfaceName: string}).interfaceName === 'Logic',
+            ),
+        );
+        const states = await h.backend.request('interfaces.list');
+        expect(states.find((state) => state.name === 'Logic')).toMatchObject({
+            type: 'custom',
+            lite: true,
+            connected: true,
+            discovered: true,
+        });
+        expect((await h.backend.request('devices.list', 'Logic')).map((entry) => entry.ADDRESS)).toEqual([
+            'SV0000001',
+            'SV0000001:0',
+            'SV0000001:1',
+        ]);
+        expect(await h.backend.request('interfaces.methodNames', 'Logic')).toEqual(LOGIC_METHODS);
+        // no links on an interface that lists no getLinks - and it is not asked for them
+        expect(await h.backend.request('links.list', 'Logic')).toEqual([]);
+        expect(fake.calls.some((call) => call.interface === 'Logic' && call.method === 'getLinks')).toBe(false);
+        // the configured interfaces keep asking for theirs, as the table says
+        await h.backend.request('links.list', 'BidCos-RF').catch(() => undefined);
+        expect(fake.calls.some((call) => call.interface === 'BidCos-RF' && call.method === 'getLinks')).toBe(true);
+
+        // the addon is removed: its interface goes, and its devices with it
+        h.events.length = 0;
+        fake.opts.interfaces = ['HmIP-RF', 'BidCos-RF'];
+        fake.push('interface', {interface: 'Logic', state: 'removed'});
+        await until(() =>
+            h.events.some(
+                (event) =>
+                    event.name === 'devices.changed' &&
+                    (event.payload as {interfaceName: string; kind: string}).interfaceName === 'Logic' &&
+                    (event.payload as {kind: string}).kind === 'deleted',
+            ),
+        );
+        expect((await h.backend.request('interfaces.list')).map((state) => state.name)).toEqual([
+            'HmIP-RF',
+            'BidCos-RF',
+        ]);
+        expect(await h.backend.request('devices.list', 'Logic').catch((error: unknown) => error)).toMatchObject({
+            kind: 'config',
+        });
     });
 
     it('feeds the stream into the event pipeline and writes through the paced queue', async () => {

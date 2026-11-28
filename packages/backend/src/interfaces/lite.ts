@@ -17,6 +17,15 @@
  * - the errors as the backend knows them: a fault of the interface process stays a fault, a
  *   scope the token lacks is said as such and never taken for a lost connection (task 78's tiers).
  *
+ * B-107: the interfaces are the system's. The profile's list (`connection.interfaces`) is where a
+ * CCU's interfaces are chosen; an openccu-lite system says itself which interfaces it offers, and
+ * every one of them is followed - BidCos-Wired where the system has a wired gateway, and an addon's
+ * own interface process such as lite-addon-logic's `Logic` (its variables and programs as devices).
+ * The client follows the system's whole list, so an interface that appears later (an addon installed
+ * or switched on) arrives as `interface {state: 'added'}` and is connected at once, and one that
+ * goes (an addon removed) is dropped with its devices. A listed interface the system lacks stays, as
+ * before, "not on this system".
+ *
  * The CCU path is untouched: on the system itself the addon keeps its loopback callbacks
  * (maintainer, 2026-09-27: "remote only"), and a CCU never gets here at all.
  */
@@ -27,6 +36,7 @@ import {
     datapointRef,
     parseRef,
     type DeviceDescription as LiteDeviceDescription,
+    type InterfaceInfo,
     type Options as OccuLiteOptions,
     type Transport,
     type Value,
@@ -37,6 +47,8 @@ import {
     isExplicitDouble,
     isKnownInterface,
     normaliseDescription,
+    resolveInterface,
+    resolveUserDefinedInterface,
     type ConnectionConfig,
     type DeviceDescription,
     type InterfaceState,
@@ -79,6 +91,11 @@ export interface LiteInterfacesOptions {
     readonly onNotice: (level: 'debug' | 'info' | 'warn' | 'error', message: string, interfaceName?: string) => void;
     /** Called once an interface is reachable - the backend fills its caches there. */
     readonly onConnected?: (interfaceName: string) => void | Promise<void>;
+    /**
+     * B-107: an interface the system offered and the profile does not list is gone from the system
+     * (an addon uninstalled): its entry is dropped, and the backend forgets its devices here.
+     */
+    readonly onRemoved?: (interfaceName: string) => void;
     readonly onCall?: (record: RpcCallRecord) => void;
     /** Task 48: the origin of a call that names none (the backend's request context). */
     readonly originOf?: () => RpcOrigin;
@@ -94,6 +111,8 @@ export interface LiteInterfacesOptions {
 interface LiteEntry {
     readonly name: string;
     readonly target: InterfaceTarget;
+    /** B-107: not in the profile's list - found on the system, and followed while the system offers it. */
+    readonly discovered: boolean;
     state: InterfaceState;
     lastEvent: number;
 }
@@ -240,28 +259,137 @@ export class LiteInterfaces implements Interfaces {
         if (targets.length === 0) {
             throw configError('no interface selected');
         }
-        const port = Number(this.#url.port) || (this.#url.protocol === 'https:' ? 443 : 80);
         for (const target of targets) {
-            const {name} = target.resolved;
-            this.#entries.set(name, {
-                name,
-                target,
-                lastEvent: 0,
-                state: {
-                    name,
-                    type: isKnownInterface(name) ? name : 'custom',
-                    protocol: target.resolved.protocol,
-                    host: this.#url.hostname,
-                    port,
-                    ...(this.#url.protocol === 'https:' ? {tls: true} : {}),
-                    lite: true,
-                    connected: false,
-                    waiting: true,
-                },
-            });
+            this.#addEntry(target, false);
         }
         this.#changed();
         await this.#open();
+    }
+
+    /** The system's web port, which every interface's state names. */
+    get #port(): number {
+        return Number(this.#url.port) || (this.#url.protocol === 'https:' ? 443 : 80);
+    }
+
+    /** One interface into the list, waiting for the system's answer. */
+    #addEntry(target: InterfaceTarget, discovered: boolean, addon?: string): LiteEntry {
+        const {name} = target.resolved;
+        const entry: LiteEntry = {
+            name,
+            target,
+            discovered,
+            lastEvent: 0,
+            state: {
+                name,
+                type: isKnownInterface(name) ? name : 'custom',
+                protocol: target.resolved.protocol,
+                host: this.#url.hostname,
+                port: this.#port,
+                ...(this.#url.protocol === 'https:' ? {tls: true} : {}),
+                lite: true,
+                ...(addon === undefined || addon === '' ? {} : {addon}),
+                ...(discovered ? {discovered: true} : {}),
+                connected: false,
+                waiting: true,
+            },
+        };
+        this.#entries.set(name, entry);
+        return entry;
+    }
+
+    /**
+     * B-107: an interface the system offers that the profile does not list. A built-in name keeps
+     * its table entry (BidCos-Wired, VirtualDevices); any other name - an addon's interface process -
+     * is spoken to like a user-defined interface at the path the system names.
+     */
+    #discover(info: InterfaceInfo): LiteEntry {
+        const connection = this.#options.connection;
+        const resolved = isKnownInterface(info.name)
+            ? resolveInterface(info.name, {tls: connection.tls, local: connection.local === true})
+            : resolveUserDefinedInterface({
+                  name: info.name,
+                  host: this.#url.hostname,
+                  port: this.#port,
+                  protocol: 'xmlrpc',
+                  ...(info.url_path === undefined ? {} : {path: info.url_path}),
+                  ...(this.#url.protocol === 'https:' ? {tls: true} : {}),
+              });
+        return this.#addEntry({resolved, host: this.#url.hostname, auth: undefined}, true, addonOf(info));
+    }
+
+    /** B-107: a discovered interface the system no longer offers - the entry goes, and its devices with it. */
+    #drop(entry: LiteEntry): void {
+        this.#entries.delete(entry.name);
+        this.#options.onNotice('info', `${entry.name}: the system no longer offers this interface`, entry.name);
+        this.#options.onRemoved?.(entry.name);
+    }
+
+    /**
+     * B-107: the entries follow the system's list - every interface it offers is in, a discovered
+     * one it no longer offers is out, and the providing addon is taken from where it is named.
+     */
+    #syncEntries(): void {
+        const box = this.#box;
+        if (box === undefined) {
+            return;
+        }
+        for (const info of box.interfaces) {
+            const entry = this.#entries.get(info.name);
+            if (entry === undefined) {
+                this.#discover(info);
+                continue;
+            }
+            const addon = addonOf(info);
+            if (addon !== undefined && entry.state.addon !== addon) {
+                entry.state = {...entry.state, addon};
+            }
+        }
+        for (const entry of [...this.#entries.values()]) {
+            if (entry.discovered && !box.interfaces.some((info) => info.name === entry.name)) {
+                this.#drop(entry);
+            }
+        }
+    }
+
+    /**
+     * B-107: the interface event names no addon, and the stream's hello neither; the interface list
+     * does. Asked once for an interface that appeared after the connect, best effort - the name of
+     * the addon is a label in the popup, and the interface works without it.
+     */
+    async #learnAddon(box: OccuLite, interfaceName: string): Promise<void> {
+        let list: InterfaceInfo[];
+        try {
+            list = await box.listInterfaces();
+        } catch {
+            return;
+        }
+        const addon = addonOf(list.find((info) => info.name === interfaceName));
+        const entry = this.#entries.get(interfaceName);
+        if (this.#box !== box || entry === undefined || addon === undefined || entry.state.addon === addon) {
+            return;
+        }
+        entry.state = {...entry.state, addon};
+        this.#changed();
+    }
+
+    /**
+     * B-107: after a gap - another boot of the system, a stream that lost events - the interface
+     * list is read again, because the client re-reads only the values: an addon installed or removed
+     * meanwhile is in the list or out of it, and the stream's hello names no interface the first
+     * list lacked. Best effort: a list that cannot be read leaves the one there is.
+     */
+    async #relist(box: OccuLite): Promise<void> {
+        let list: InterfaceInfo[];
+        try {
+            list = await box.listInterfaces();
+        } catch {
+            return;
+        }
+        if (this.#box !== box) {
+            return;
+        }
+        box.interfaces = list;
+        this.#applyInterfaces();
     }
 
     /** D-31: closes the stream and forgets nothing; {@link subscribe} opens it again. */
@@ -379,7 +507,8 @@ export class LiteInterfaces implements Interfaces {
             // occulite-client B-3: a paired token names its tier (rpc:admin), and the client would
             // take it for names-only; the transport spells the tier's rpc:read out for it
             transport: tierAwareTransport(this.#options.transport),
-            interfaces: [...this.#entries.keys()],
+            // B-107: no `interfaces` - the client follows every interface the system offers, and a
+            // filter would hide the `interface added` of one that appears later (an addon installed)
             // the state store at connect (task 68's timestamps); no sweep of every channel - the
             // grids read a paramset when they need it, as on a CCU, and rfd asks a BidCos device on
             // the air for each such call. No metadata: the provider follows that stream itself, and
@@ -425,7 +554,7 @@ export class LiteInterfaces implements Interfaces {
                     'info',
                     `the system's event stream was resynchronised (${event.reason}); the devices are read again`,
                 );
-                void this.#connectAll();
+                void this.#relist(box).then(() => (current() ? this.#connectAll() : undefined));
             }
         });
         box.on('error', (error: unknown) => {
@@ -474,6 +603,7 @@ export class LiteInterfaces implements Interfaces {
         if (box === undefined) {
             return;
         }
+        this.#syncEntries();
         for (const entry of this.#entries.values()) {
             const info = box.interfaces.find((candidate) => candidate.name === entry.name);
             if (info === undefined) {
@@ -641,9 +771,24 @@ export class LiteInterfaces implements Interfaces {
 
     /** An interface process came up, went down, or the system gained or lost an interface. */
     #onInterface(interfaceName: string, state: string): void {
-        const entry = this.#entries.get(interfaceName);
+        let entry = this.#entries.get(interfaceName);
+        const box = this.#box;
         if (entry === undefined) {
-            return;
+            // B-107: an interface the system gained after the connect - an addon installed or
+            // switched on. The client has put it into its list; it is followed from now on.
+            const info = box?.interfaces.find((candidate) => candidate.name === interfaceName);
+            if (!this.#ready || box === undefined || info === undefined || state === 'removed') {
+                return;
+            }
+            entry = this.#discover(info);
+            this.#changed();
+            if (addonOf(info) === undefined) {
+                void this.#learnAddon(box, interfaceName);
+            }
+            if (state === 'down') {
+                this.#applyInterfaces();
+                return;
+            }
         }
         switch (state) {
             case 'up':
@@ -665,6 +810,11 @@ export class LiteInterfaces implements Interfaces {
                 this.#options.onNotice('warn', `${interfaceName}: the interface process is down`, interfaceName);
                 break;
             case 'removed':
+                if (entry.discovered) {
+                    this.#drop(entry);
+                    this.#changed();
+                    break;
+                }
                 this.#update(entry, {
                     connected: false,
                     error: `${interfaceName}: the system runs no such interface`,
@@ -862,6 +1012,15 @@ export class LiteInterfaces implements Interfaces {
         }
         entry.state = state;
     }
+}
+
+/**
+ * B-107: the addon that provides an interface, from the system's interface list (occulited task
+ * 169). occulite-client passes the field through without naming it in its type.
+ */
+function addonOf(info: InterfaceInfo | undefined): string | undefined {
+    const addon = (info as {addon?: unknown} | undefined)?.addon;
+    return typeof addon === 'string' && addon !== '' ? addon : undefined;
 }
 
 /** The client's view of a stored value, without the value: what the grids show beside it (task 82). */

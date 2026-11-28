@@ -251,12 +251,34 @@ export function interfaceDefinition(name: string): InterfaceDefinition | undefin
 }
 
 /**
- * Whether devices can be paired to an interface of this type (task 28). Only a built-in interface
- * that says it has no install mode is refused; a user-defined one - Homegear, a bare rfd - and a
- * type that is not known yet get the pairing dialog, and the process behind them has the last word.
+ * Whether devices can be paired to an interface of this type (task 28). A built-in interface that
+ * says it has no install mode is refused; a user-defined one - Homegear, a bare rfd - and a type
+ * that is not known yet get the pairing dialog, and the process behind them has the last word -
+ * unless its `system.listMethods` (`listed`) lacks `setInstallMode` (B-107: Logic's interface).
  */
-export function canPairDevices(type: string): boolean {
-    return interfaceDefinition(type)?.installMode !== false;
+export function canPairDevices(type: string, listed?: readonly string[] | ReadonlySet<string>): boolean {
+    return interfaceDefinition(type)?.installMode !== false && offersMethod(type, 'setInstallMode', listed);
+}
+
+/**
+ * B-107: may a feature that needs `method` be offered for an interface of this type?
+ *
+ * An interface the table does not know - an openccu-lite addon's own interface process such as
+ * Logic's, a user-defined one - is asked: its `system.listMethods` decides, so a process that has
+ * no `setInstallMode` gets no pairing dialog and one without `getLinks` no links, whatever its name.
+ * The built-in processes keep their measured rules (the table and the views' own checks), and so
+ * does a process without a usable list (`undefined`): there the process has the last word, as
+ * before.
+ */
+export function offersMethod(
+    type: string,
+    method: string,
+    listed: readonly string[] | ReadonlySet<string> | undefined,
+): boolean {
+    if (listed === undefined || isKnownInterface(type)) {
+        return true;
+    }
+    return 'has' in listed ? listed.has(method) : listed.includes(method);
 }
 
 /** The two BidCos maintenance calls of the device menu and the repair dialog (task 115). */

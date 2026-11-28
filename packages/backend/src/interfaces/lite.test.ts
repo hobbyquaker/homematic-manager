@@ -1,4 +1,4 @@
-import {OccuLiteError, fetchTransport, type OccuLite, type Options as OccuLiteOptions} from 'occulite-client';
+import {OccuLite, OccuLiteError, fetchTransport, type Options as OccuLiteOptions} from 'occulite-client';
 import {FakeBox} from 'occulite-client/testing';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 
@@ -425,6 +425,144 @@ describe('LiteInterfaces', () => {
         expect(h.states.at(-1)).toEqual([]);
         expect(fake.calls.length).toBe(before);
         expect(() => h.lite.client('HmIP-RF')).toThrow(/not configured/);
+    });
+
+    /** B-107: Logic's interface, as lite-addon-logic's devices look: a variable with its `:0` and value channel. */
+    const LOGIC_DEVICES = [
+        {ADDRESS: 'SV0000001', TYPE: 'LOGIC_VARIABLE', CHILDREN: ['SV0000001:0', 'SV0000001:1'], PARAMSETS: ['MASTER']},
+        {ADDRESS: 'SV0000001:0', TYPE: 'MAINTENANCE', PARENT: 'SV0000001', PARAMSETS: ['MASTER', 'VALUES']},
+        {ADDRESS: 'SV0000001:1', TYPE: 'VARIABLE', PARENT: 'SV0000001', PARAMSETS: ['MASTER', 'VALUES']},
+    ];
+
+    /** The system's interface list names the addon that provides `Logic` (occulited task 169); FakeBox does not. */
+    function withAddon(options: OccuLiteOptions): OccuLite {
+        const client = new OccuLite(options);
+        const list = client.listInterfaces.bind(client);
+        client.listInterfaces = async (opts) =>
+            (await list(opts)).map((info) => (info.name === 'Logic' ? {...info, addon: 'logic'} : info));
+        return client;
+    }
+
+    it("follows every interface the system offers, an addon's too, beside the configured ones (B-107)", async () => {
+        const fake = await box({
+            interfaces: ['HmIP-RF', 'BidCos-RF', 'Logic'],
+            devices: {...DEVICES, Logic: LOGIC_DEVICES},
+        });
+        const options: OccuLiteOptions[] = [];
+        const h = open(fake.url, {
+            createClient: (clientOptions) => {
+                options.push(clientOptions);
+                return withAddon(clientOptions);
+            },
+        });
+        await h.lite.start();
+
+        // the client is not narrowed to the profile's list: it follows the system's whole list
+        expect(options[0]?.interfaces).toBeUndefined();
+        expect(h.lite.names()).toEqual(['HmIP-RF', 'BidCos-RF', 'BidCos-Wired', 'Logic']);
+        const logic = h.lite.states().find((state) => state.name === 'Logic');
+        expect(logic).toMatchObject({
+            connected: true,
+            type: 'custom',
+            lite: true,
+            addon: 'logic',
+            discovered: true,
+        });
+        // the configured ones carry no such mark, and the one the system lacks stays "not here"
+        expect(h.lite.states()[0]?.discovered).toBeUndefined();
+        expect(h.lite.states()[2]).toMatchObject({absent: true});
+        expect(h.connected.sort()).toEqual(['BidCos-RF', 'HmIP-RF', 'Logic']);
+        expect(h.lite.resolved('Logic')).toMatchObject({name: 'Logic', serviceMessages: true, ident: 'hmm_Logic'});
+        await expect(h.lite.client('Logic').call('listDevices')).resolves.toHaveLength(3);
+    });
+
+    it('connects an interface that appears later, learns its addon, and drops it with its devices when it goes (B-107)', async () => {
+        const fake = await box();
+        const removed: string[] = [];
+        const h = open(fake.url, {
+            createClient: withAddon,
+            onRemoved: (name) => {
+                removed.push(name);
+            },
+        });
+        await h.lite.start();
+        await until(() => fake.streamsOpened === 1);
+        expect(h.lite.names()).not.toContain('Logic');
+        h.connected.length = 0;
+
+        fake.addInterface('Logic', {devices: LOGIC_DEVICES});
+        await until(() => h.connected.includes('Logic'));
+        expect(h.lite.isConnected('Logic')).toBe(true);
+        await until(() => h.lite.states().find((state) => state.name === 'Logic')?.addon === 'logic');
+        expect(h.states.at(-1)?.map((state) => state.name)).toContain('Logic');
+
+        // the addon is removed: the system lists it no more and says so on the stream
+        fake.opts.interfaces = ['HmIP-RF', 'BidCos-RF'];
+        fake.push('interface', {interface: 'Logic', state: 'removed'});
+        await until(() => removed.includes('Logic'));
+        expect(h.lite.names()).toEqual(['HmIP-RF', 'BidCos-RF', 'BidCos-Wired']);
+        expect(h.states.at(-1)?.map((state) => state.name)).not.toContain('Logic');
+        expect(() => h.lite.client('Logic')).toThrow(/not configured/);
+        expect(h.notices.some(([, message]) => /Logic: the system no longer offers/.test(message))).toBe(true);
+    });
+
+    it('keeps a configured interface the system removes, as not on this system (B-107)', async () => {
+        const fake = await box();
+        const removed: string[] = [];
+        const h = open(fake.url, {
+            onRemoved: (name) => {
+                removed.push(name);
+            },
+        });
+        await h.lite.start();
+        await until(() => fake.streamsOpened === 1);
+        fake.opts.interfaces = ['HmIP-RF'];
+        fake.push('interface', {interface: 'BidCos-RF', state: 'removed'});
+        await until(() => h.lite.states()[1]?.absent === true);
+        expect(h.lite.names()).toContain('BidCos-RF');
+        expect(removed).toEqual([]);
+    });
+
+    it('drops a discovered interface the system no longer lists after a resynchronisation (B-107)', async () => {
+        const fake = await box({
+            interfaces: ['HmIP-RF', 'BidCos-RF', 'Logic'],
+            devices: {...DEVICES, Logic: LOGIC_DEVICES},
+        });
+        const removed: string[] = [];
+        const h = open(fake.url, {
+            onRemoved: (name) => {
+                removed.push(name);
+            },
+        });
+        await h.lite.start();
+        await until(() => fake.streamsOpened === 1);
+        expect(h.lite.names()).toContain('Logic');
+
+        // another boot without the addon: the client reads the list again
+        fake.opts.interfaces = ['HmIP-RF', 'BidCos-RF'];
+        fake.bootId = 'boot2';
+        fake.dropStreams();
+        await until(() => removed.includes('Logic'), 5000);
+        expect(h.lite.names()).not.toContain('Logic');
+    });
+
+    it('follows a discovered interface whose process goes down, and connects it once it runs (B-107)', async () => {
+        const fake = await box();
+        const h = open(fake.url);
+        await h.lite.start();
+        await until(() => fake.streamsOpened === 1);
+        h.connected.length = 0;
+
+        // the system adds the addon's interface, and its process is not up yet
+        fake.addInterface('Logic', {devices: LOGIC_DEVICES});
+        fake.setInterface('Logic', false);
+        await until(() => h.lite.states().find((state) => state.name === 'Logic')?.error !== undefined);
+        expect(h.lite.isConnected('Logic')).toBe(false);
+        expect(h.lite.states().find((state) => state.name === 'Logic')?.error).toMatch(/not running/);
+        h.connected.length = 0;
+
+        fake.setInterface('Logic', true);
+        await until(() => h.connected.includes('Logic'));
     });
 
     it('refuses to start without a host or an interface', async () => {

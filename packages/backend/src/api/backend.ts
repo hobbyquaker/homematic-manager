@@ -23,6 +23,7 @@ import {
     isAcknowledgeable,
     isKnownInterface,
     offersConfigMaintenance,
+    offersMethod,
     type ConfigMaintenanceMethod,
     maintenanceAddress,
     mergeMethodHelp,
@@ -724,6 +725,10 @@ export class Backend {
                 return this.#read(p[0], 'getValue', [p[1], p[2]]);
 
             case 'links.list':
+                // B-107: an interface without links (Logic's) is not asked for them
+                if (!(await this.#offersMethod(p[0], 'getLinks'))) {
+                    return [];
+                }
                 return asLinks(await this.#read(p[0], 'getLinks', []));
             case 'links.add':
                 await this.#write(p[0], 'addLink', [
@@ -910,6 +915,9 @@ export class Backend {
         const manager: Interfaces = useLite
             ? (this.#options.createLiteInterfaces ?? ((options) => new LiteInterfaces(options)))({
                   ...shared,
+                  onRemoved: (interfaceName: string) => {
+                      this.#onInterfaceRemoved(interfaceName);
+                  },
                   // on the system: the loopback lighttpd (or `metaUrl`, the integration tests' door)
                   baseUrl: localLite ? metaBaseUrl(connection) : (liteProbe?.baseUrl ?? hostBaseUrl(connection)),
                   token,
@@ -1233,6 +1241,21 @@ export class Backend {
         } else {
             await this.#refreshServiceMessages(interfaceName);
         }
+    }
+
+    /**
+     * B-107: an interface the openccu-lite system offered and no longer does (an addon removed). Its
+     * devices and service messages go, so no grid keeps a device nobody can reach any more.
+     */
+    #onInterfaceRemoved(interfaceName: string): void {
+        this.#listedMethods.delete(interfaceName);
+        this.#noListMethods.delete(interfaceName);
+        const addresses = this.#caches.devices.list(interfaceName).map((entry) => entry.ADDRESS);
+        this.#caches.devices.clear(interfaceName);
+        this.#caches.saveDevices();
+        this.events.emit('devices.changed', {interfaceName, kind: 'deleted', addresses});
+        this.#caches.serviceMessages.replaceInterface(interfaceName, []);
+        this.events.emit('serviceMessages.changed', this.#serviceMessages());
     }
 
     /** Issue #93: an answer that is not a list of interfaces must not take the connection down. */
@@ -2191,6 +2214,18 @@ export class Backend {
         const listed = await this.#methodList(interfaceName);
         const type = this.#manager?.states().find((state) => state.name === interfaceName)?.type ?? '';
         return offersConfigMaintenance(interfaceName, type, method, listed);
+    }
+
+    /**
+     * B-107: may `method` be called on this interface? For an interface the table does not know (an
+     * addon's own, a user-defined one) its `system.listMethods` decides; see `offersMethod`.
+     */
+    async #offersMethod(interfaceName: string, method: string): Promise<boolean> {
+        const type = this.#manager?.states().find((state) => state.name === interfaceName)?.type ?? '';
+        if (isKnownInterface(type)) {
+            return true;
+        }
+        return offersMethod(type, method, await this.#methodList(interfaceName));
     }
 
     /** `devices.restoreConfig` and `devices.clearConfigCache`: refused where the interface lacks the method. */

@@ -379,6 +379,17 @@ export interface InterfaceState {
      * Only present when it is true.
      */
     lite?: boolean;
+    /**
+     * B-107: the openccu-lite addon that provides this interface - lite-addon-logic's `Logic`, say -
+     * as the system's interface list names it (`addon` in `GET /api/rpc/v1/interfaces`). Only
+     * present for such an interface.
+     */
+    addon?: string;
+    /**
+     * B-107: the interface is not in the profile's list; it was found on the openccu-lite system,
+     * which offers it, and is followed for as long as the system does. Only present when true.
+     */
+    discovered?: boolean;
     /** `init` succeeded and the ping/event watchdog is satisfied. */
     connected: boolean;
     /** Milliseconds since epoch of the last event or ping answer, if any. */

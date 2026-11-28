@@ -14,6 +14,7 @@ import {
     interfaceProtocol,
     isKnownInterface,
     offersConfigMaintenance,
+    offersMethod,
     type InterfaceDefinition,
     REGA_LOCAL_PORT,
     REGA_PORT,
@@ -70,6 +71,29 @@ describe('the interface table', () => {
         // a user-defined interface, and one whose type is not known yet, get the dialog
         expect(canPairDevices('custom')).toBe(true);
         expect(canPairDevices('')).toBe(true);
+    });
+
+    /** B-107: an addon's interface process says what it has; Logic's has no install mode. */
+    it('lets the method list of an interface the table does not know decide the pairing', () => {
+        const logic = ['init', 'listDevices', 'getParamset', 'putParamset', 'setValue', 'system.listMethods'];
+        expect(canPairDevices('custom', logic)).toBe(false);
+        expect(canPairDevices('custom', new Set(logic))).toBe(false);
+        expect(canPairDevices('custom', [...logic, 'setInstallMode'])).toBe(true);
+        expect(canPairDevices('custom', undefined)).toBe(true);
+        // the built-in processes keep their measured rules, whatever a list says
+        expect(canPairDevices('HmIP-RF', logic)).toBe(true);
+        expect(canPairDevices('VirtualDevices', ['setInstallMode'])).toBe(false);
+    });
+});
+
+describe('offersMethod (B-107)', () => {
+    it("asks an unknown interface's method list, and leaves the built-in ones and a missing list alone", () => {
+        expect(offersMethod('custom', 'getLinks', ['listDevices'])).toBe(false);
+        expect(offersMethod('custom', 'getLinks', ['getLinks'])).toBe(true);
+        expect(offersMethod('custom', 'getLinks', new Set(['getLinks']))).toBe(true);
+        expect(offersMethod('custom', 'getLinks', undefined)).toBe(true);
+        expect(offersMethod('BidCos-RF', 'getLinks', ['listDevices'])).toBe(true);
+        expect(offersMethod('', 'deleteDevice', [])).toBe(false);
     });
 });
 

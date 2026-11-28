@@ -8,6 +8,23 @@ Versions before 3.0 are in the [releases](https://github.com/hobbyquaker/homemat
 
 ## [Unreleased]
 
+### Added
+
+- **On openccu-lite every interface the system offers appears by itself.** Connected to an openccu-lite system, or
+  running on it as the addon, the Homematic Manager follows the system's own list of interfaces instead of the ones
+  ticked in the settings - BidCos-Wired where the system has it, and the interfaces of addons such as Logic, whose
+  variables and programs then show as devices with their values. An addon installed or removed while the app runs
+  appears in the interface picker or leaves it without a restart, and the picker names the addon an interface comes
+  from. Such an interface offers only what its process supports: no pairing, no links, no delete or replace where it
+  has none of them.
+
+### Changed
+
+- **Node.js 26** runs the CCU / OpenCCU addon on all three architectures and the Docker image, and CI tests on Node 22,
+  24 and 26. The npm package still runs on Node 22.12 and later.
+- On openccu-lite the Addons page and the catalogue show a short description of what the addon does; what it needs,
+  opens and contacts stays under _Details_ and in the install question.
+
 ## [3.8.0] — 2026-11-22
 
 ### Added

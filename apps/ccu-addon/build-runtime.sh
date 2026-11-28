@@ -37,7 +37,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 ADDON_SRC="$PWD"
 
-NODE_MAJOR="${NODE_MAJOR:-24}"
+NODE_MAJOR="${NODE_MAJOR:-26}"
 PREFIX="${PREFIX:-/usr/local/addons/hmm}"
 ALPINE_BRANCH="${ALPINE_BRANCH:-edge}"
 ALPINE_MIRROR="${ALPINE_MIRROR:-https://dl-cdn.alpinelinux.org/alpine}"

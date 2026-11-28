@@ -12,8 +12,8 @@ Contents: [Requirements](#requirements) · [Layout](#layout) · [First build](#f
 
 ## Requirements
 
-- **Node ≥ 22.12** (`engines`), and `.nvmrc` says **24**, which is what CI uses for everything except
-  the test matrix (Node 22 and 24).
+- **Node ≥ 22.12** (`engines`), and `.nvmrc` says **26**, which is what CI uses for everything except
+  the test matrix (Node 22, 24 and 26). The CCU addon bundles Node 26 as well.
 - A **Linux shell**. On Windows use WSL, not PowerShell: the repository commits **LF only**
   (`.gitattributes` sets `eol=lf`), and a CRLF, a BOM or a lost execute bit breaks the CCU addon's
   busybox `sh` and its Tcl CGIs silently.
@@ -128,7 +128,7 @@ docker build -t homematic-manager:dev .
 docker run --rm homematic-manager:dev --version
 ```
 
-Two stages on `node:22-alpine`; the second stage installs the packed tarball globally and runs as a
+Two stages on `node:26-alpine`; the second stage installs the packed tarball globally and runs as a
 non-root user with `/data` as its state directory. `compose.yml` has the host-network and the
 published-ports variants.
 
@@ -194,7 +194,7 @@ procedure is in [data/README.md](data/README.md).
 
 - **Beyond that there is only hardware.** See [Lab scripts](#lab-scripts).
 
-`ci.yml` runs lint, the test matrix on Node 22 and 24, the web e2e suites, the merged coverage
+`ci.yml` runs lint, the test matrix on Node 22, 24 and 26, the web e2e suites, the merged coverage
 report, an `npm pack` with its SBOM and an amd64 Docker build with its SBOM, on every push and pull
 request. `addon.yml` builds the three addon packages on every push. `build.yml` packages the desktop
 app for all three platforms on every push to `master` and keeps the artifacts for 14 days (D-21),

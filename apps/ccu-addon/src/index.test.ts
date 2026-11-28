@@ -150,8 +150,8 @@ function runSh(script: string): {stdout: string; stderr: string; status: number 
 /**
  * What a node started with these flags says about WebAssembly and a fetch of a local HTTP server, stdout and
  * stderr together: without WebAssembly Node 24 rejects the fetch ("fetch failed", cause "WebAssembly is not
- * defined"), while Node 22's undici throws the same ReferenceError uncaught and the process ends before it
- * prints anything.
+ * defined"; Node 26: "WebAssembly is not supported in this environment, but is required for HTTP/1 parsing"),
+ * while Node 22's undici throws the same ReferenceError uncaught and the process ends before it prints anything.
  */
 function probeNode(flags: readonly string[]): string {
     const script = `
@@ -221,7 +221,8 @@ describe('rc.d/hmm starts node with flags that keep fetch working (B-32)', () =>
     it('leaves WebAssembly and fetch working in node with the default flags', () => {
         // the probe itself: --lite-mode is exactly what it has to catch, on Node 22 and 24 alike
         const lite = probeNode(['--lite-mode']);
-        expect(lite).toContain('WebAssembly is not defined');
+        // Node 24 says "WebAssembly is not defined", Node 26's undici "WebAssembly is not supported in this environment"
+        expect(lite).toMatch(/WebAssembly is not (defined|supported)/);
         expect(lite).not.toContain('fetch 200');
         expect(probeNode(defaults.split(/\s+/).filter(Boolean))).toContain('WebAssembly=object fetch 200');
     });

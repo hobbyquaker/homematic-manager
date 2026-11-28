@@ -29,7 +29,7 @@ cp -a "$ADDON_SRC/files/hmm/www" "$TREE/www"
 cp -a "$ADDON_SRC/files/hmm/etc/default.env" "$TREE/etc/hmm.env"
 cat > "$TREE/versions" <<'VERSIONS'
 VERSION_ADDON="3.0.0-dev.0"
-NODE_VERSION="v24.18.1"
+NODE_VERSION="v26.13.1"
 NODE_ARCH="x86_64"
 VERSIONS
 printf 'line one\nline two\n' > "$TREE/var/hmm.log"

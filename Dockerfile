@@ -6,7 +6,7 @@
 #
 # Two stages. The first builds the workspace and packs `apps/web` into exactly the tarball that
 # `release-npm.yml` publishes, so the image and the npm package of one version contain the same
-# program. The second installs that tarball globally into a plain `node:22-alpine`.
+# program. The second installs that tarball globally into a plain `node:26-alpine`.
 #
 # The build stage is pinned to `$BUILDPLATFORM`, so it runs natively even when the image being
 # produced is arm64 or arm/v7: everything in the tarball is JavaScript, and cross-compiling nothing
@@ -15,7 +15,7 @@
 #
 # See docs/install-docker.md for `--network host` versus published callback ports.
 
-ARG NODE_VERSION=22
+ARG NODE_VERSION=26
 
 # ---------------------------------------------------------------------------------------------
 # Build: the whole workspace, then `npm pack -w apps/web`

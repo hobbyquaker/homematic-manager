@@ -18,7 +18,7 @@ on:
       node-major:
         description: Node major version to bundle
         required: false
-        default: '24'
+        default: '26'
 
 permissions:
   contents: read
@@ -44,7 +44,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
           cache: npm
 
       - run: npm ci
@@ -66,7 +66,7 @@ jobs:
       - name: Build the addon package
         run: apps/ccu-addon/build.sh ${{ matrix.arch }}
         env:
-          NODE_MAJOR: ${{ inputs.node-major || '24' }}
+          NODE_MAJOR: ${{ inputs.node-major || '26' }}
 
       - name: Test the built package as installed
         run: apps/ccu-addon/test/package-test.sh apps/ccu-addon/out/hmm-ccu-${{ matrix.arch }}-*.tar.gz

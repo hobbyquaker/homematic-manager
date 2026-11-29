@@ -8,6 +8,22 @@ Versions before 3.0 are in the [releases](https://github.com/hobbyquaker/homemat
 
 ## [Unreleased]
 
+### Added
+
+- **Forms for the LED and MP3 modes of the homebrew signal devices.** On the HB-OU-MP3-LED, the HB-RC-6-PBU-LED and
+  the HB-OU-RGBW-LED-FX the VALUES dialog of the LED or chime channel composes the combined value of `SUBMIT` from
+  fields - brightness, colour, blink rate, duration, volume, the MP3 files, the effect and its colours - exactly as the
+  CCU's own dialogs write it, and sends it with one button. The form is offered only on the channels whose layout it
+  knows; the `SUBMIT` row stays and shows what was composed.
+- **Display texts in the display's character set.** The text lines of the e-paper displays and display remotes
+  (`HB-DIS-EP-*`, `HB-RC-12-EP-*`, `HB-RC-4-Dis-TH*`) and the `TEXTLINE_1`/`_2` of the stock displays are shown and
+  typed as the display shows them: ä, ö, ü, ß, & and = are stored in the display's own character set, the length is
+  the device's, and a character the display cannot show is refused with the reason instead of being written.
+- **A picture for every device.** A device type the pinned data has no picture for - the homebrew devices, a device
+  newer than the data - is looked up in the CCU's own device catalogue and by its name on the CCU; where there is no
+  picture at all, the grids show a generic picture of the kind of device (switch, light, blind, sensor, display, ...)
+  instead of a question mark.
+
 ## [3.9.1] — 2026-11-28
 
 ### Changed

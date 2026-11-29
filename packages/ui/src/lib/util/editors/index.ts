@@ -1,6 +1,7 @@
 import {detectBlindCalibration, type BlindCalibrationSpec} from './blindCalibration.js';
 import {detectDurationPairs, type DurationPairsSpec} from './durationPairs.js';
 import {detectEnumOptions, type EnumOptionsSpec} from './enumOptions.js';
+import {detectSignalMode, type SignalModeSpec} from './signalMode.js';
 import {detectSwitchProfile, type SwitchProfileSpec} from './switchProfile.js';
 import {detectWeekProfile, type WeekProfileSpec} from './weekProfile.js';
 import {EMPTY_CONTEXT, type EditorContext, type EditorTarget} from './types.js';
@@ -8,13 +9,14 @@ import {EMPTY_CONTEXT, type EditorContext, type EditorTarget} from './types.js';
 export * from './blindCalibration.js';
 export * from './durationPairs.js';
 export * from './enumOptions.js';
+export * from './signalMode.js';
 export * from './switchProfile.js';
 export * from './weekProfile.js';
 export * from './types.js';
 
 /** Everything a detector can return. One member per device-specific editor. */
 export type DeviceEditorSpec =
-    BlindCalibrationSpec | DurationPairsSpec | EnumOptionsSpec | SwitchProfileSpec | WeekProfileSpec;
+    BlindCalibrationSpec | DurationPairsSpec | EnumOptionsSpec | SignalModeSpec | SwitchProfileSpec | WeekProfileSpec;
 
 /**
  * The registry: every device-specific editor, in the order they get to claim parameters.
@@ -36,6 +38,7 @@ const DETECTORS: readonly Detector[] = [
     detectBlindCalibration,
     detectDurationPairs,
     detectEnumOptions,
+    detectSignalMode,
 ];
 
 /** The editors that recognise this paramset, in registry order. */

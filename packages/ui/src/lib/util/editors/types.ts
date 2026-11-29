@@ -33,6 +33,8 @@ export interface EditorTarget {
     readonly channelType: string;
     readonly paramset: string;
     readonly description: ParamsetDescription;
+    /** The device's type, for an editor whose layout depends on the device (task 128). */
+    readonly deviceType?: string | undefined;
 }
 
 /** What every editor specification has. */
@@ -48,6 +50,12 @@ export type EditorValues = Readonly<Record<string, ParamsetValue | undefined>>;
 
 /** How an editor hands a change back: the same shape the generic rows use. */
 export type EditorChange = (values: Readonly<Record<string, ParamsetValue>>) => void;
+
+/**
+ * Task 128: an editor of a VALUES paramset sends one datapoint with `setValue`, as the row's own
+ * button does. Absent on every other paramset.
+ */
+export type EditorSet = (param: string, value: ParamsetValue) => void;
 
 /**
  * What an editor may know beyond the description: the CCU string table and the metadata of task 9.

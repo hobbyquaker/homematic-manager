@@ -1,9 +1,10 @@
 <script lang="ts">
-    import type {DeviceEditorSpec, EditorChange, EditorValues} from '../../../lib/util/editors/index.js';
+    import type {DeviceEditorSpec, EditorChange, EditorSet, EditorValues} from '../../../lib/util/editors/index.js';
 
     import BlindCalibrationEditor from './BlindCalibrationEditor.svelte';
     import DurationPairsEditor from './DurationPairsEditor.svelte';
     import EnumOptionsEditor from './EnumOptionsEditor.svelte';
+    import SignalModeEditor from './SignalModeEditor.svelte';
     import SwitchProfileEditor from './SwitchProfileEditor.svelte';
     import WeekProfileEditor from './WeekProfileEditor.svelte';
 
@@ -19,9 +20,11 @@
         values: EditorValues;
         channelType: string;
         onchange: EditorChange;
+        /** Task 128: `setValue` of one datapoint - the VALUES dialog only. */
+        onset?: EditorSet | undefined;
     }
 
-    let {specs, values, channelType, onchange}: Props = $props();
+    let {specs, values, channelType, onchange, onset = undefined}: Props = $props();
 </script>
 
 {#each specs as spec (spec.id)}
@@ -31,6 +34,8 @@
         <DurationPairsEditor {spec} {values} {channelType} {onchange} />
     {:else if spec.kind === 'enum-options'}
         <EnumOptionsEditor {spec} {values} {channelType} {onchange} />
+    {:else if spec.kind === 'signal-mode'}
+        <SignalModeEditor {spec} {values} {onchange} {onset} />
     {:else if spec.kind === 'switch-week-profile'}
         <SwitchProfileEditor {spec} {values} {channelType} {onchange} />
     {:else if spec.kind === 'week-profile'}

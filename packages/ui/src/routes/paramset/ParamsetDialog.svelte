@@ -214,7 +214,10 @@
     });
     const editors = $derived(
         description
-            ? detectDeviceEditors({interfaceName, address, channelType, paramset, description}, editorContext)
+            ? detectDeviceEditors(
+                  {interfaceName, address, channelType, paramset, description, deviceType},
+                  editorContext,
+              )
             : [],
     );
     // the expert view of task 63 shows every parameter raw, the ones an editor covers as well
@@ -672,6 +675,16 @@
         }
     }
 
+    /** Task 128: an editor of the VALUES paramset sends one datapoint, as that row's button would. */
+    function setFromEditor(param: string, value: ParamsetValue): void {
+        const field = fieldsByName.get(param);
+        if (!field?.writable) {
+            return;
+        }
+        edited = {...edited, [param]: value};
+        void setOne(field);
+    }
+
     /**
      * The per-datapoint `setValue` of the VALUES paramset.
      *
@@ -779,7 +792,13 @@
             </ul>
         {/if}
 
-        <DeviceEditors specs={shownEditors} values={merged()} {channelType} onchange={changeMany} />
+        <DeviceEditors
+            specs={shownEditors}
+            values={merged()}
+            {channelType}
+            onchange={changeMany}
+            onset={perDatapoint ? setFromEditor : undefined}
+        />
         {#if autoCalibration}
             <BlindAutoCalibration
                 {interfaceName}

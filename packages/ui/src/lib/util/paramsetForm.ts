@@ -1,4 +1,5 @@
 import type {
+    DisplayTextSpec,
     MasterView,
     OptionPreset,
     Paramset,
@@ -12,6 +13,7 @@ import type {
 import {
     decimalsOf,
     diffParamset,
+    displayTextSpec,
     enumEncodingFor,
     enumList,
     isServiceMessageDatapoint,
@@ -84,6 +86,12 @@ export interface FormField {
     readonly visible: boolean;
     /** The dropdown of typical values from the metadata, where there is one. */
     readonly preset?: OptionPreset;
+    /**
+     * Task 127: a display's text line - its length and the font's character set, which the
+     * description does not carry (`displayTextSpec`). Absent in the expert view, which shows the
+     * stored text.
+     */
+    readonly text?: DisplayTextSpec;
 }
 
 /**
@@ -119,6 +127,7 @@ export function formFields(
             const preset = meta.get(name)?.preset;
             const list = enumList(parameter);
             const scale = powerThresholdScale(options.deviceType, name);
+            const text = parameter.TYPE === 'STRING' ? displayTextSpec(options.deviceType, name) : undefined;
             if (scale !== undefined) {
                 return {
                     name,
@@ -148,6 +157,7 @@ export function formFields(
                 ...(max === undefined ? {} : {max}),
                 ...(list === undefined ? {} : {valueList: list}),
                 ...(preset === undefined ? {} : {preset}),
+                ...(text === undefined ? {} : {text}),
             };
             return field;
         })

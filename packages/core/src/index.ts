@@ -37,6 +37,7 @@ export * from './paramset/validate.js';
 export * from './paramset/diff.js';
 export * from './paramset/multiApply.js';
 export * from './paramset/powerMeter.js';
+export * from './paramset/displayText.js';
 
 // Easy modes and the MASTER metadata layer
 export * from './easymodes/engine.js';

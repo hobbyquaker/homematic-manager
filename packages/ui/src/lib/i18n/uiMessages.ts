@@ -1569,6 +1569,19 @@ export const UI_MESSAGES: MessageCatalogue = {
         en: 'The lower end position was saved.',
     },
     'The end positions were deleted.': {de: 'Die Endlagen wurden gelöscht.', en: 'The end positions were deleted.'},
+    // Task 127: a display's text line in the paramset dialog.
+    'The display cannot show "{char}".': {
+        de: 'Das Display kann „{char}“ nicht anzeigen.',
+        en: 'The display cannot show "{char}".',
+    },
+    'The display shows {max} characters of this line.': {
+        de: 'Das Display zeigt {max} Zeichen dieser Zeile.',
+        en: 'The display shows {max} characters of this line.',
+    },
+    "Up to {max} characters; Ä Ö Ü ä ö ü ß & = are stored in the display's character set.": {
+        de: 'Bis zu {max} Zeichen; Ä Ö Ü ä ö ü ß & = werden im Zeichensatz des Displays gespeichert.',
+        en: "Up to {max} characters; Ä Ö Ü ä ö ü ß & = are stored in the display's character set.",
+    },
     Done: {de: 'Fertig', en: 'Done'},
 };
 

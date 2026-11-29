@@ -1,6 +1,10 @@
 <script lang="ts">
     import type {ParamsetValue, ValueState} from '@homematic-manager/core';
     import {
+        decodeDisplayText,
+        displayTextLength,
+        displayTextProblem,
+        encodeDisplayText,
         fromDisplayValue,
         fromScaledDisplay,
         presetLabel as presetText,
@@ -193,6 +197,41 @@
         numberInput?.select();
     }
 
+    /**
+     * Task 127: a display's text line is shown and typed as the display shows it and stored in the
+     * device's character set. A text the display cannot take - too long, or with a character its
+     * font lacks - stays in the field with the reason under it and is not handed on, so the dialog
+     * never writes it. Bound to the value it was typed on, like `entering`.
+     */
+    let textDraft = $state<{on: unknown; text: string} | undefined>(undefined);
+    const displayText = $derived.by(() => {
+        if (!field.text) return '';
+        if (textDraft !== undefined && textDraft.on === value) return textDraft.text;
+        return decodeDisplayText(typeof value === 'string' ? value : '', field.text);
+    });
+    const textProblem = $derived(field.text ? displayTextProblem(displayText, field.text) : undefined);
+    const textHint = $derived.by(() => {
+        if (!field.text) return '';
+        if (textProblem?.kind === 'char') return t('The display cannot show "{char}".', {char: textProblem.char});
+        if (textProblem?.kind === 'length')
+            return t('The display shows {max} characters of this line.', {max: textProblem.max});
+        return t("Up to {max} characters; Ä Ö Ü ä ö ü ß & = are stored in the display's character set.", {
+            max: field.text.maxLength,
+        });
+    });
+
+    function changeText(raw: string): void {
+        const spec = field.text;
+        if (!spec) return;
+        if (displayTextProblem(raw, spec) !== undefined) {
+            textDraft = {on: value, text: raw};
+            return;
+        }
+        const encoded = encodeDisplayText(raw, spec);
+        textDraft = {on: encoded, text: raw};
+        onchange(encoded);
+    }
+
     /** Task 82: the times of a stored value in words, and whose clock they are. */
     function stateTitle(state: ValueState): string {
         const lines = [
@@ -297,6 +336,25 @@
                     {/each}
                 </select>
             {/if}
+        {:else if field.text}
+            <input
+                class="hmm-input hmm-param-text"
+                type="text"
+                disabled={readOnly}
+                aria-label={label}
+                aria-invalid={textProblem === undefined ? undefined : 'true'}
+                class:hmm-param-text-invalid={textProblem !== undefined}
+                maxlength={field.text.maxLength}
+                spellcheck="false"
+                value={displayText}
+                data-testid={`text-${field.name}`}
+                oninput={(event) => changeText(event.currentTarget.value)}
+            />
+            <span
+                class="hmm-param-count"
+                class:hmm-param-count-over={textProblem?.kind === 'length'}
+                data-testid={`count-${field.name}`}>{displayTextLength(displayText)}/{field.text.maxLength}</span
+            >
         {:else}
             <input
                 class="hmm-input hmm-param-text"
@@ -367,6 +425,17 @@
         </div>
     {/if}
 
+    {#if field.text}
+        <!-- task 127: always one line, the hint or the reason, so the row keeps its height -->
+        <p
+            class="hmm-param-text-hint hmm-param-table-wide"
+            class:hmm-param-text-problem={textProblem !== undefined}
+            title={textHint}
+            data-testid={`text-hint-${field.name}`}
+        >
+            {textHint}
+        </p>
+    {/if}
     {#if help}
         <p class="hmm-param-help hmm-param-table-wide">{help}</p>
     {/if}
@@ -381,6 +450,34 @@
 
     .hmm-param-changed {
         background: var(--hmm-accent-bg);
+    }
+
+    /* task 127: a display's text line - the count keeps its width, the hint its one line */
+    .hmm-param-count {
+        display: inline-block;
+        min-width: 5ch;
+        font-size: var(--hmm-font-size-small);
+        font-variant-numeric: tabular-nums;
+        color: var(--hmm-fg-faint);
+        text-align: right;
+    }
+
+    .hmm-param-count-over,
+    .hmm-param-text-problem {
+        color: var(--hmm-error);
+    }
+
+    .hmm-param-text-invalid {
+        outline: 1px solid var(--hmm-error);
+    }
+
+    .hmm-param-text-hint {
+        margin: 0;
+        overflow: hidden;
+        font-size: var(--hmm-font-size-small);
+        color: var(--hmm-fg-faint);
+        white-space: nowrap;
+        text-overflow: ellipsis;
     }
 
     /* task 82: the state store's time beside a VALUES datapoint; a restored value is greyed */
@@ -523,7 +620,8 @@
             margin-left: auto;
         }
 
-        .hmm-param-help {
+        .hmm-param-help,
+        .hmm-param-text-hint {
             flex: 1 0 100%;
         }
     }

@@ -37,10 +37,13 @@ names, 480 descriptions).
 
 ## Updating
 
-1. Bump `version` in `sources.json` (the file list and the URLs derive from it; add or remove entries
-   when upstream adds or removes artifacts).
-2. `npm run fetch -- --update-hashes` — downloads into `upstream/` and records the new sha256.
-   Without `--update-hashes` a changed artifact is an error, which is the point of the pin.
+1. Bump `version` in `sources.json` (the URLs derive from it).
+2. `npm run fetch -- --sync-files --update-hashes` — brings the file list in line with the tag's tree
+   (`--sync-files`: a new receiver type's `profiles/<TYPE>.json.gz` is listed, a dropped artifact
+   removed; it prints both), downloads into `upstream/` and records the new sha256. Without
+   `--update-hashes` a changed artifact is an error, which is the point of the pin. The list is
+   explicit, so without `--sync-files` an artifact upstream added is simply not fetched - the
+   homebrew devices' receiver types (`FAN`, `SERVO`, `AIRFLAP`, `JPWNDCTRL`, `SIGNAL_*HB`) would be.
 3. `npm run convert` — rewrites `dist/profiles/`, `dist/translations/` and the top-level files.
    Read the warnings it prints: every value it could not resolve is listed.
 4. `npm run compare-legacy` — refreshes `COMPARISON.md` against `easymodes-2.7.1/`.
@@ -60,6 +63,9 @@ checkout never needs to fetch anything.
 Three sources overlap, and they do not agree. The order below is what the converter applies.
 
 ### Link profiles
+
+The receiver types are those of either source: a type the easymode extract has senders for
+counts without a profiles file too (task 127; with 2026.9.1 both list the same 65).
 
 1. **`profiles/<RECEIVER_TYPE>.json.gz`** wins for the parameter constraints and for the German and
    English name and description. Its extractor evaluates the WebUI's Tcl, so its numbers are the
@@ -205,7 +211,7 @@ committed.
 
 | Command | What it does |
 | --- | --- |
-| `npm run fetch` | download `sources.json` into `upstream/`, verify sha256 (`-- --update-hashes` re-pins, `-- --force` re-downloads) |
+| `npm run fetch` | download `sources.json` into `upstream/`, verify sha256 (`-- --update-hashes` re-pins, `-- --force` re-downloads, `-- --sync-files` first lists what the pinned tag has) |
 | `npm run convert` | write `dist/` from `upstream/` |
 | `npm run update` | fetch + convert |
 | `npm run compare-legacy` | write `COMPARISON.md` from `dist/` and `easymodes-2.7.1/` |

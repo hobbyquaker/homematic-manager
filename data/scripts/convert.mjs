@@ -65,13 +65,25 @@ const custom = Object.fromEntries(
         .map((file) => [path.basename(file, '.json'), readUpstreamJson(file)]),
 );
 
-const receiverTypes = readdirSync(path.join(upstreamDir, 'profiles'))
+const profileTypes = readdirSync(path.join(upstreamDir, 'profiles'))
     .filter((file) => file.endsWith('.json.gz'))
-    .map((file) => file.slice(0, -'.json.gz'.length))
-    .sort();
+    .map((file) => file.slice(0, -'.json.gz'.length));
+/**
+ * Task 127: a receiver type the easymode extract has senders for counts even without a profiles
+ * file - openccu-data's two extractors need not agree on a new set such as the homebrew devices'
+ * FAN, SERVO or SIGNAL_LEDHB, and a receiver type left out here is one the app cannot link to. With
+ * 2026.9.1 the two lists are the same 65 types, so this changes nothing today.
+ */
+const easymodeTypes = Object.entries(easymode.channel_metadata)
+    .filter(([, meta]) => Object.keys(meta.sender_types ?? {}).some((sender) => sender !== '_MASTER'))
+    .map(([type]) => type);
+const receiverTypes = [...new Set([...profileTypes, ...easymodeTypes])].sort();
 /** @type {Record<string, Record<string, {profiles: Array<{id: number, name: Record<string, string>, description: Record<string, string>, params: Record<string, object>}>}>>} */
 const profileFiles = Object.fromEntries(
-    receiverTypes.map((type) => [type, readUpstreamJson(`profiles/${type}.json.gz`)]),
+    receiverTypes.map((type) => [
+        type,
+        profileTypes.includes(type) ? readUpstreamJson(`profiles/${type}.json.gz`) : {},
+    ]),
 );
 
 // ---------------------------------------------------------------- translations

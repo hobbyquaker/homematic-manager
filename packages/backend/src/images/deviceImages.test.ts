@@ -17,8 +17,11 @@ import {
     ccuOrigin,
     DeviceImageService,
     imageMimeType,
+    isSafeCcuImagePath,
     isSafeIconName,
     looksLikeImage,
+    MISS_TTL_MS,
+    parseDevDb,
     readIconMapFile,
     type DeviceImageLog,
     type DeviceImageServiceOptions,
@@ -403,5 +406,174 @@ describe('DeviceImageService', () => {
         // still answering, and the oldest entries were dropped rather than kept forever
         expect(await images.get('TYPE-209')).toMatchObject({source: 'memory'});
         expect(await images.get('TYPE-0')).toMatchObject({source: 'disk'});
+    });
+});
+
+/** A slice of a real DEVDB.tcl (the lab's openccu-lite serves it as text/x-tcl) plus a homebrew entry. */
+const DEVDB = `#!/bin/tclsh
+set DEV_LIST {HM-RC-8 HmIP-WSC}
+array set DEV_PATHS       {HmIP-WSC {{50 /config/img/devices/50/220_hmip-wsc_thumb.png} {250 /config/img/devices/250/220_hmip-wsc.png}} VIR-LG-RGB-DIM {{50 /config/img/devices/50/coupling/hm-coupling-rgb-dim.png} {250 /config/img/devices/250/coupling/hm-coupling-rgb-dim.png}}
+{HmIP-eTRV-B-2 R4M} {{50 /config/img/devices/50/180_hmip-etrv-b_thumb.png} {250 /config/img/devices/250/180_hmip-etrv-b.png}}
+HB-LC-Sw1-FM {{50 /config/img/devices/50/4_hm-lc-sw1-fm_thumb.png} {250 /config/img/devices/250/4_hm-lc-sw1-fm.png}}
+EVIL {{50 /config/img/devices/50/../../../etc/passwd} {250 /etc/shadow.png}}
+}
+array set DEV_DESCRIPTION {HmIP-WSC {Schaltaktor}}
+`;
+
+function devDbResponse(): Response {
+    return new Response(DEVDB, {status: 200, headers: {'Content-Type': 'text/x-tcl'}});
+}
+
+describe('parseDevDb (task 127)', () => {
+    it('reads DEV_PATHS by lower-case type, the 250 picture first', () => {
+        const paths = parseDevDb(DEVDB);
+        expect(paths.get('hmip-wsc')).toEqual([
+            '/config/img/devices/250/220_hmip-wsc.png',
+            '/config/img/devices/50/220_hmip-wsc_thumb.png',
+        ]);
+        expect(paths.get('hmip-etrv-b-2 r4m')?.[0]).toBe('/config/img/devices/250/180_hmip-etrv-b.png');
+        expect(paths.get('vir-lg-rgb-dim')?.[0]).toBe('/config/img/devices/250/coupling/hm-coupling-rgb-dim.png');
+        expect(paths.get('hb-lc-sw1-fm')?.[0]).toBe('/config/img/devices/250/4_hm-lc-sw1-fm.png');
+    });
+
+    it('takes no path that leaves the pictures, and nothing from a file that is not the catalogue', () => {
+        expect(parseDevDb(DEVDB).has('evil')).toBe(false);
+        expect(parseDevDb('<!doctype html><html></html>').size).toBe(0);
+        expect(parseDevDb('array set DEV_PATHS {HmIP-WSC {{250 /config/img/devices/250/a.png}').size).toBe(0);
+        expect(parseDevDb('array set DEV_PATHS').size).toBe(0);
+        expect(isSafeCcuImagePath('/config/img/devices/250/coupling/x.png')).toBe(true);
+        expect(isSafeCcuImagePath('/config/img/devices/250/../x.png')).toBe(false);
+        expect(isSafeCcuImagePath('/config/img/devices/250/x.txt')).toBe(false);
+        expect(isSafeCcuImagePath('/config/img/devices/2 50/x.png')).toBe(false);
+        expect(isSafeCcuImagePath('/www/x.png')).toBe(false);
+    });
+
+    it('survives a catalogue whose last entry is cut off', () => {
+        const cut =
+            'array set DEV_PATHS {A {{250 /config/img/devices/250/a.png}} B {{250 /config/img/devices/250/b.png} ';
+        expect(parseDevDb(cut).size).toBe(0);
+        const odd =
+            'array set DEV_PATHS {A {{250 /config/img/devices/250/a.png extra}} B {} {} {{50 /config/img/devices/50/c.png}}}';
+        expect([...parseDevDb(odd).keys()]).toEqual([]);
+    });
+});
+
+describe('a type the mapping lacks (task 127)', () => {
+    it("takes the CCU's catalogue entry and caches it under the type's own name", async () => {
+        const upstreamFetch = vi.fn((url: string) =>
+            Promise.resolve(
+                url.endsWith('/config/devdescr/DEVDB.tcl')
+                    ? devDbResponse()
+                    : url.endsWith('/250/4_hm-lc-sw1-fm.png')
+                      ? picture('SW1-FM')
+                      : new Response('nope', {status: 404}),
+            ),
+        );
+        const images = service({fetch: upstreamFetch, upstream: {host: 'ccu3'}});
+        const image = await images.get('HB-LC-Sw1-FM');
+        expect(image).toMatchObject({source: 'ccu', mime: 'image/png'});
+        expect(label(image?.body)).toBe('SW1-FM');
+        expect(label(await fs.readFile(path.join(cacheDir, 'hb-lc-sw1-fm.png')))).toBe('SW1-FM');
+
+        // the next start finds it on disk without asking anything
+        const offline = service({upstream: undefined});
+        expect(await offline.get('HB-LC-Sw1-FM')).toMatchObject({source: 'disk'});
+    });
+
+    it('guesses the picture named after the type when the catalogue has none (the homebrew set)', async () => {
+        const upstreamFetch = vi.fn((url: string) =>
+            Promise.resolve(
+                url.endsWith('/config/devdescr/DEVDB.tcl')
+                    ? devDbResponse()
+                    : url.endsWith('/250/hb-ou-mot-fan.png')
+                      ? picture('FAN')
+                      : new Response('nope', {status: 404}),
+            ),
+        );
+        const images = service({fetch: upstreamFetch, upstream: {host: 'ccu3'}});
+        expect(label((await images.get('HB-OU-MOT-FAN'))?.body)).toBe('FAN');
+        // a second unmapped type reads the catalogue from memory
+        await images.get('HB-OU-MOT-SERVO');
+        const catalogueReads = upstreamFetch.mock.calls.filter(([url]) => url.endsWith('DEVDB.tcl'));
+        expect(catalogueReads).toHaveLength(1);
+    });
+
+    it('is no picture at all - not the unknown device - when nothing has one, and asks once per while', async () => {
+        const upstreamFetch = vi.fn((url: string) =>
+            Promise.resolve(
+                url.endsWith('/config/devdescr/DEVDB.tcl')
+                    ? devDbResponse()
+                    : url.includes('unknown_device')
+                      ? picture('UNKNOWN')
+                      : new Response('nope', {status: 404}),
+            ),
+        );
+        const images = service({fetch: upstreamFetch, upstream: {host: 'ccu3'}});
+        expect(await images.fileFor('HB-UNI-Sen-WEA')).toBe('unknown_device.png');
+        expect(await images.mappedFileFor('HB-UNI-Sen-WEA')).toBeUndefined();
+        expect(await images.get('HB-UNI-Sen-WEA')).toBeUndefined();
+        const asked = upstreamFetch.mock.calls.length;
+        expect(await images.get('HB-UNI-Sen-WEA')).toBeUndefined();
+        expect(upstreamFetch.mock.calls.length).toBe(asked);
+
+        vi.useFakeTimers({now: Date.now() + MISS_TTL_MS + 1, toFake: ['Date']});
+        try {
+            expect(await images.get('HB-UNI-Sen-WEA')).toBeUndefined();
+            expect(upstreamFetch.mock.calls.length).toBeGreaterThan(asked);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('treats a mapping entry that is the unknown device as no mapping', async () => {
+        const icons = {'HB-X': 'unknown_device.png', DEVICE: 'unknown_device.png'};
+        const images = service({upstream: undefined, icons: () => Promise.resolve(icons)});
+        expect(await images.mappedFileFor('HB-X')).toBeUndefined();
+        expect(await images.get('HB-X')).toBeUndefined();
+    });
+
+    it('asks nothing more when the CCU cannot be reached', async () => {
+        const throwing: FetchMock = vi.fn(() => Promise.reject(new Error('ECONNREFUSED')));
+        const images = service({fetch: throwing, upstream: {host: 'ccu3'}});
+        expect(await images.get('HB-OU-MOT-FAN')).toBeUndefined();
+        expect(throwing).toHaveBeenCalledTimes(1);
+        expect(warnings.join(' ')).toContain('DEVDB.tcl failed');
+    });
+
+    it('ignores a catalogue the CCU does not have, and one it answers with a page', async () => {
+        const upstreamFetch = vi.fn((url: string) =>
+            Promise.resolve(
+                url.endsWith('/config/devdescr/DEVDB.tcl')
+                    ? page()
+                    : url.endsWith('/50/hb-rc-4-dis-th_thumb.png')
+                      ? picture('THUMB')
+                      : new Response('nope', {status: 404}),
+            ),
+        );
+        const images = service({fetch: upstreamFetch, upstream: {host: 'ccu3'}});
+        expect(label((await images.get('HB-RC-4-Dis-TH'))?.body)).toBe('THUMB');
+
+        const missing = answering(() => undefined);
+        const elsewhere = path.join(root, 'other-cache');
+        expect(
+            await service({fetch: missing, upstream: {host: 'ccu4'}, cacheDir: elsewhere}).get('HB-RC-4-Dis-TH'),
+        ).toBeUndefined();
+    });
+
+    it('reads the catalogue again for another CCU', async () => {
+        const upstreamFetch: FetchMock = vi.fn(() => Promise.resolve(devDbResponse()));
+        let host = 'ccu3';
+        const images = new DeviceImageService({
+            icons: () => Promise.resolve({}),
+            fallbackDir: path.join(root, 'icons'),
+            cacheDir,
+            upstream: () => ({host}),
+            fetch: upstreamFetch as unknown as typeof globalThis.fetch,
+        });
+        await images.get('A-1');
+        host = 'ccu4';
+        await images.get('A-2');
+        const catalogues = upstreamFetch.mock.calls.map(([url]) => url).filter((url) => url.endsWith('DEVDB.tcl'));
+        expect(catalogues).toEqual(['http://ccu3/config/devdescr/DEVDB.tcl', 'http://ccu4/config/devdescr/DEVDB.tcl']);
     });
 });

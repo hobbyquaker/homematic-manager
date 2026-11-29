@@ -281,11 +281,13 @@
                     <DeviceImage
                         deviceType={deviceTypeOf(row.SENDER)}
                         src={stores.host.deviceImageUrl(deviceTypeOf(row.SENDER))}
+                        kind={stores.devices.classOf(deviceTypeOf(row.SENDER))}
                     />
                 {:else if column.key === 'receiverIcon'}
                     <DeviceImage
                         deviceType={deviceTypeOf(row.RECEIVER)}
                         src={stores.host.deviceImageUrl(deviceTypeOf(row.RECEIVER))}
+                        kind={stores.devices.classOf(deviceTypeOf(row.RECEIVER))}
                     />
                 {:else if column.key === 'FLAGS'}
                     {@const flags = linkFlags(row)}

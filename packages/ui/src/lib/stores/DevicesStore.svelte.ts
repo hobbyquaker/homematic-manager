@@ -1,5 +1,6 @@
 import type {
     ApiError,
+    DeviceClass,
     DeviceDescription,
     InstallModeOptions,
     MetaHmipKeyDecline,
@@ -9,7 +10,7 @@ import type {
     RepairConfigResult,
     Transport,
 } from '@homematic-manager/core';
-import {DeviceIndex} from '@homematic-manager/core';
+import {DeviceIndex, deviceClassOf} from '@homematic-manager/core';
 
 import {toApiRequestError} from '../transport/error.js';
 import type {NoticesStore} from './NoticesStore.svelte.js';
@@ -72,6 +73,33 @@ export class DevicesStore {
 
     index(interfaceName: string): DeviceIndex | undefined {
         return this.indexes[interfaceName];
+    }
+
+    /** Task 127: device type -> class, rebuilt when an index changes (the indexes object is replaced then). */
+    #classes: {of: Record<string, DeviceIndex>; byType: Record<string, DeviceClass>} | undefined;
+
+    /**
+     * Task 127: the class of a device type - from the channels of a device of that type on any loaded
+     * interface - for the generic picture of a type that has no picture of its own.
+     */
+    classOf(deviceType: string): DeviceClass {
+        const indexes = this.indexes;
+        if (this.#classes?.of !== indexes) {
+            const byType: Record<string, DeviceClass> = {};
+            for (const index of Object.values(indexes)) {
+                for (const device of index.devices()) {
+                    if (!Object.hasOwn(byType, device.TYPE)) {
+                        const channels = index.childrenOf(device.ADDRESS).map((channel) => channel.TYPE);
+                        byType[device.TYPE] = deviceClassOf(channels, device.TYPE);
+                    }
+                }
+            }
+            this.#classes = {of: indexes, byType};
+        }
+        // a type no device has: a channel row, whose type is its own class
+        return Object.hasOwn(this.#classes.byType, deviceType)
+            ? (this.#classes.byType[deviceType] ?? 'generic')
+            : deviceClassOf([deviceType], deviceType);
     }
 
     /** The devices of an interface, sorted by address; empty while nothing is loaded. */

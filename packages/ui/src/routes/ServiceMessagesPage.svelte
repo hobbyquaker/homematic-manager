@@ -249,6 +249,7 @@
                     <DeviceImage
                         deviceType={deviceTypeOf(row.address)}
                         src={stores.host.deviceImageUrl(deviceTypeOf(row.address))}
+                        kind={stores.devices.classOf(deviceTypeOf(row.address))}
                     />
                 {:else if column.key === 'datapoint'}
                     <!-- B-74 (#150): a message only the CCU's ReGa lists says so, as the WebUI shows it -->

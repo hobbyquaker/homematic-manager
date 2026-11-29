@@ -179,7 +179,11 @@
 
     {#snippet cell(row, column)}
         {#if column.key === 'icon'}
-            <DeviceImage deviceType={row.TYPE} src={stores.host.deviceImageUrl(row.TYPE)} />
+            <DeviceImage
+                deviceType={row.TYPE}
+                src={stores.host.deviceImageUrl(row.TYPE)}
+                kind={stores.devices.classOf(row.TYPE)}
+            />
         {:else if column.key === 'rx' || column.key === 'tx'}
             {@const measured = stores.radio.pair(interfaceName, row.ADDRESS, accessPoint)}
             <RssiCell

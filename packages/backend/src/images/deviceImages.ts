@@ -31,6 +31,16 @@
  * else. The hosts keep their own wrappers (an HTTP route in `apps/web`, an `hmm-image://` protocol
  * handler in `apps/electron`) but the chain, the caching and the safety checks are this module.
  *
+ * **A type the mapping lacks** (task 127: the homebrew devices, which openccu-data 2026.9.1 has none
+ * of; a device newer than the pinned data) is asked of the CCU itself before giving up: first its
+ * own catalogue `DEVDB.tcl` (`/config/devdescr/DEVDB.tcl`, served as text by a CCU, OpenCCU and
+ * openccu-lite alike; `DEV_PATHS` names each type's 250 and 50 px picture), then the picture named
+ * after the type in lower case (`hb-ou-mot-fan.png`, how the homebrew set names 71 of its 93). A
+ * picture found that way is cached under the type's own lower-case name, since the next start has no
+ * mapping to find it by. Nothing found is "no picture" - not the unknown-device one: the UI then
+ * draws a generic picture of the device's class, which says more than a question mark. A miss is
+ * remembered for {@link MISS_TTL_MS}, so a grid of such devices does not ask again on every draw.
+ *
  * **Known limitation**: with `tls` the CCU's certificate is self-signed, and `fetch` has no
  * per-request way to accept it. Such a request fails and the bundled picture is served instead.
  * The addon of task 13 runs on the CCU and talks plain http to `127.0.0.1`, so it is unaffected.
@@ -49,6 +59,12 @@ export const UNKNOWN_DEVICE_KEY = 'DEVICE';
 
 /** How long a fetch from the CCU may take before the bundled picture wins. */
 export const DEFAULT_IMAGE_TIMEOUT_MS = 5000;
+
+/** The CCU's own device catalogue (task 127): type -> picture, for a type the mapping lacks. */
+export const CCU_DEVDB_PATH = '/config/devdescr/DEVDB.tcl';
+
+/** How long the CCU's catalogue and a type with no picture anywhere are remembered. */
+export const MISS_TTL_MS = 10 * 60_000;
 
 /** How many pictures are kept decoded in memory; the rest is one `readFile` away. */
 export const MEMORY_CACHE_LIMIT = 200;
@@ -116,6 +132,96 @@ export function ccuImagePaths(iconFile: string): string[] {
         `${CCU_IMAGE_BASE}/50/${parsed.name}_thumb${extension}`,
         `${CCU_IMAGE_BASE}/50/${iconFile}`,
     ];
+}
+
+/**
+ * The picture paths of `DEVDB.tcl`'s `DEV_PATHS`, by device type in lower case: the 250 px one first,
+ * then the 50 px one. The file is Tcl - `array set DEV_PATHS {<type> {{50 <path>} {250 <path>}} ...}`,
+ * a type with a space in braces (occulited's `devimg` reads it the same way). Only paths under
+ * `/config/img/devices/` with a safe file name are taken: the file comes from the network.
+ */
+export function parseDevDb(text: string): Map<string, string[]> {
+    const out = new Map<string, string[]>();
+    const start = text.indexOf('array set DEV_PATHS');
+    if (start < 0) {
+        return out;
+    }
+    const open = text.indexOf('{', start);
+    const body = open < 0 ? undefined : braced(text, open);
+    if (body === undefined) {
+        return out;
+    }
+    const items = tclList(body);
+    for (let index = 0; index + 1 < items.length; index += 2) {
+        const type = (items[index] ?? '').split(/\s+/).filter(Boolean).join(' ').toLowerCase();
+        const bySize = new Map<string, string>();
+        for (const pair of tclList(items[index + 1] ?? '')) {
+            const [size, file, ...rest] = tclList(pair);
+            if (size !== undefined && file !== undefined && rest.length === 0 && isSafeCcuImagePath(file)) {
+                bySize.set(size, file);
+            }
+        }
+        const paths = ['250', '50'].map((size) => bySize.get(size)).filter((file) => file !== undefined);
+        if (type !== '' && paths.length > 0) {
+            out.set(type, paths);
+        }
+    }
+    return out;
+}
+
+/** A path of `DEV_PATHS` the service may request: under the pictures, no way out, a picture's name. */
+export function isSafeCcuImagePath(file: string): boolean {
+    if (!file.startsWith(`${CCU_IMAGE_BASE}/`) || file.includes('..')) {
+        return false;
+    }
+    const parts = file.slice(CCU_IMAGE_BASE.length + 1).split('/');
+    const name = parts.pop() ?? '';
+    return parts.every((part) => /^[A-Za-z0-9_-]+$/.test(part)) && isSafeIconName(name);
+}
+
+/** The text between the brace at `open` and its partner, or `undefined` when it never closes. */
+function braced(text: string, open: number): string | undefined {
+    let depth = 0;
+    for (let index = open; index < text.length; index += 1) {
+        const char = text[index];
+        if (char === '{') {
+            depth += 1;
+        } else if (char === '}') {
+            depth -= 1;
+            if (depth === 0) {
+                return text.slice(open + 1, index);
+            }
+        }
+    }
+    return undefined;
+}
+
+/** A Tcl list's elements: words, or braced groups without their braces. */
+function tclList(text: string): string[] {
+    const out: string[] = [];
+    let index = 0;
+    while (index < text.length) {
+        while (index < text.length && /\s/.test(text[index] ?? '')) {
+            index += 1;
+        }
+        if (index >= text.length) {
+            break;
+        }
+        if (text[index] === '{') {
+            const inner = braced(text, index);
+            if (inner === undefined) {
+                break;
+            }
+            out.push(inner);
+            index += inner.length + 2;
+            continue;
+        }
+        const end = text.slice(index).search(/\s/);
+        const word = end < 0 ? text.slice(index) : text.slice(index, index + end);
+        out.push(word);
+        index += word.length;
+    }
+    return out;
 }
 
 /** The CCU to ask, as the image service needs it. */
@@ -206,7 +312,11 @@ export class DeviceImageService {
     readonly #log: DeviceImageLog;
     readonly #memory = new Map<string, DeviceImage>();
     readonly #inFlight = new Map<string, Promise<DeviceImage | undefined>>();
+    /** Task 127: types that have no picture anywhere, until when that holds. */
+    readonly #misses = new Map<string, number>();
     #icons: Promise<Readonly<Record<string, string>>> | undefined;
+    /** Task 127: the CCU's catalogue, per origin, and when it was read. */
+    #devDb: {origin: string; at: number; paths: Map<string, string[]>} | undefined;
 
     constructor(options: DeviceImageServiceOptions) {
         this.#options = options;
@@ -223,13 +333,23 @@ export class DeviceImageService {
         return this.#icons;
     }
 
-    /** The file name the CCU knows this device type under, or `undefined`. */
+    /** The file name the CCU knows this device type under (the unknown device's for a type the mapping lacks). */
     async fileFor(deviceType: string): Promise<string | undefined> {
+        const mapped = await this.mappedFileFor(deviceType);
+        if (mapped !== undefined) {
+            return mapped;
+        }
+        const unknown = (await this.icons())[UNKNOWN_DEVICE_KEY];
+        return unknown !== undefined && isSafeIconName(unknown) ? unknown : undefined;
+    }
+
+    /** The mapping's own file for this type, or `undefined` when the mapping does not know it. */
+    async mappedFileFor(deviceType: string): Promise<string | undefined> {
         const icons = await this.icons();
         // the pipeline keys the mapping by the upper-cased type with spaces as `_`; the CCU reports
         // `HM-LC-Sw1-Pl` and `HmIP-eTRV-B-2 R4M` (B-103)
-        const file = icons[deviceType] ?? icons[dataKey(deviceType)] ?? icons[UNKNOWN_DEVICE_KEY];
-        if (file === undefined) {
+        const file = icons[deviceType] ?? icons[dataKey(deviceType)];
+        if (file === undefined || file === icons[UNKNOWN_DEVICE_KEY]) {
             return undefined;
         }
         return isSafeIconName(file) ? file : undefined;
@@ -255,9 +375,9 @@ export class DeviceImageService {
     }
 
     async #resolve(deviceType: string): Promise<DeviceImage | undefined> {
-        const iconFile = await this.fileFor(deviceType);
+        const iconFile = await this.mappedFileFor(deviceType);
         if (iconFile === undefined) {
-            return undefined;
+            return this.#resolveUnmapped(deviceType);
         }
         const cacheFile = path.join(this.#options.cacheDir, cacheFileName(iconFile));
         let fromDisk = await readIfPresent(cacheFile);
@@ -286,17 +406,90 @@ export class DeviceImageService {
         return undefined;
     }
 
+    /**
+     * Task 127: a type the mapping lacks - the CCU's catalogue, then the picture named after the type,
+     * then nothing (see the top of this module).
+     */
+    async #resolveUnmapped(deviceType: string): Promise<DeviceImage | undefined> {
+        const until = this.#misses.get(deviceType);
+        if (until !== undefined && until > Date.now()) {
+            return undefined;
+        }
+        const own = `${deviceType.toLowerCase()}.png`;
+        const ownSafe = isSafeIconName(own);
+        const cacheFile = path.join(this.#options.cacheDir, cacheFileName(own));
+        const fromDisk = ownSafe ? await readIfPresent(cacheFile) : undefined;
+        if (fromDisk && looksLikeImage(fromDisk)) {
+            return this.#remember(deviceType, {mime: mimeOrDefault(cacheFile), body: fromDisk, source: 'disk'});
+        }
+        const catalogue = await this.#catalogue();
+        const candidates = [
+            ...(catalogue?.get(deviceType.toLowerCase()) ?? []),
+            ...(ownSafe ? ccuImagePaths(own) : []),
+        ];
+        const found = catalogue === undefined ? undefined : await this.#fetchPaths(candidates);
+        if (found) {
+            if (ownSafe) {
+                await this.#store(cacheFile, found.body);
+            }
+            return this.#remember(deviceType, {mime: mimeOrDefault(found.path), body: found.body, source: 'ccu'});
+        }
+        this.#misses.set(deviceType, Date.now() + MISS_TTL_MS);
+        this.#log.debug(`no image for device type ${deviceType}: not in the mapping, nor on the CCU`);
+        return undefined;
+    }
+
+    /**
+     * The CCU's `DEVDB.tcl`, read once per origin and again after {@link MISS_TTL_MS} (an addon may
+     * bring devices). An empty map when it is not there or not the catalogue; `undefined` when the
+     * CCU cannot be reached at all, so the caller does not try a handful of paths more.
+     */
+    async #catalogue(): Promise<Map<string, string[]> | undefined> {
+        const origin = ccuOrigin(this.#options.upstream());
+        if (origin === undefined) {
+            return undefined;
+        }
+        const cached = this.#devDb;
+        if (cached && cached.origin === origin && Date.now() - cached.at < MISS_TTL_MS) {
+            return cached.paths;
+        }
+        const request = this.#options.fetch ?? globalThis.fetch;
+        let paths = new Map<string, string[]>();
+        try {
+            const response = await request(`${origin}${CCU_DEVDB_PATH}`, {
+                headers: this.#headers(),
+                signal: AbortSignal.timeout(this.#options.timeoutMs ?? DEFAULT_IMAGE_TIMEOUT_MS),
+            });
+            if (response.ok) {
+                paths = parseDevDb(await response.text());
+            }
+        } catch (error) {
+            this.#log.warn(`${origin}${CCU_DEVDB_PATH} failed:`, error);
+            this.#devDb = {origin, at: Date.now(), paths};
+            return undefined;
+        }
+        this.#devDb = {origin, at: Date.now(), paths};
+        return paths;
+    }
+
+    #headers(): Record<string, string> {
+        const auth = this.#options.upstream()?.auth;
+        return auth ? {Authorization: `Basic ${Buffer.from(`${auth.user}:${auth.password}`).toString('base64')}`} : {};
+    }
+
     async #fetch(iconFile: string): Promise<Buffer | undefined> {
+        return (await this.#fetchPaths(ccuImagePaths(iconFile)))?.body;
+    }
+
+    /** The first of these CCU paths that answers with a picture, or `undefined`. */
+    async #fetchPaths(paths: readonly string[]): Promise<{path: string; body: Buffer} | undefined> {
         const origin = ccuOrigin(this.#options.upstream());
         if (origin === undefined) {
             return undefined;
         }
         const request = this.#options.fetch ?? globalThis.fetch;
-        const auth = this.#options.upstream()?.auth;
-        const headers: Record<string, string> = auth
-            ? {Authorization: `Basic ${Buffer.from(`${auth.user}:${auth.password}`).toString('base64')}`}
-            : {};
-        for (const candidate of ccuImagePaths(iconFile)) {
+        const headers = this.#headers();
+        for (const candidate of [...new Set(paths)]) {
             const url = `${origin}${candidate}`;
             try {
                 const response = await request(url, {
@@ -307,7 +500,7 @@ export class DeviceImageService {
                     const body = Buffer.from(await response.arrayBuffer());
                     const type = (response.headers.get('content-type') ?? '').toLowerCase();
                     if ((type === '' || type.startsWith('image/')) && looksLikeImage(body)) {
-                        return body;
+                        return {path: candidate, body};
                     }
                     // B-57: a box without the file answered with a page; the next shape may exist
                     this.#log.debug(`${url} answered ${response.status} with ${type || 'no type'}, not a picture`);

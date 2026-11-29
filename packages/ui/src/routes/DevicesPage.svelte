@@ -1249,6 +1249,7 @@
                     <DeviceImage
                         deviceType={imageType}
                         src={stores.host.deviceImageUrl(imageType)}
+                        kind={stores.devices.classOf(imageType)}
                         testId={`device-image-${row.ADDRESS}`}
                     />
                 {:else if column.key === 'smokeGroup' && isSmokeGroupRow(row.ADDRESS) && flatRow.depth === 0}

@@ -8,6 +8,12 @@ Versions before 3.0 are in the [releases](https://github.com/hobbyquaker/homemat
 
 ## [Unreleased]
 
+### Fixed
+
+- **The LED and MP3 forms fill the `SUBMIT` row from the start.** The form showed its default value, but the row below
+  stayed empty until a field was changed; the row now holds the composed value as soon as the dialog opens, and its
+  setValue sends the same value as the form's button.
+
 ## [3.10.0] — 2026-12-01
 
 ### Added

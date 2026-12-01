@@ -155,6 +155,10 @@ describe('the homebrew devices in the paramset dialog (tasks 127, 128)', () => {
         const editor = await screen.findByTestId('editor-signal-mode');
         expect(editor.getAttribute('data-mode')).toBe('hb-mp3');
         expect(screen.getByTestId('signal-value').textContent).toBe('SUBMIT = 1,1,108000,1');
+        // the SUBMIT row shows the composed default before any field is touched
+        expect(within(screen.getByTestId('param-SUBMIT')).getByRole<HTMLInputElement>('textbox').value).toBe(
+            '1,1,108000,1',
+        );
 
         await fireEvent.change(screen.getByTestId('signal-volume'), {target: {value: '8'}});
         await fireEvent.input(screen.getByTestId('signal-repetitions'), {target: {value: '2'}});
@@ -175,6 +179,20 @@ describe('the homebrew devices in the paramset dialog (tasks 127, 128)', () => {
         await fireEvent.click(screen.getByTestId('signal-send'));
         await waitFor(() => {
             expect(transport.lastCall('value.set')).toEqual(['BidCos-RF', `${MP3}:2`, 'SUBMIT', '0.8,2,90,3,12']);
+        });
+    });
+
+    it('sends the composed default when nothing was changed', async () => {
+        await open(`${MP3}:1`, 'VALUES');
+        await screen.findByTestId('editor-signal-mode');
+        await waitFor(() => {
+            expect(within(screen.getByTestId('param-SUBMIT')).getByRole<HTMLInputElement>('textbox').value).toBe(
+                '0,128,30,60,0',
+            );
+        });
+        await fireEvent.click(screen.getByTestId('signal-send'));
+        await waitFor(() => {
+            expect(transport.lastCall('value.set')).toEqual(['BidCos-RF', `${MP3}:1`, 'SUBMIT', '0,128,30,60,0']);
         });
     });
 

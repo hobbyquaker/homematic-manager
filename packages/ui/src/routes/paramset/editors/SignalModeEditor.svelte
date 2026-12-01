@@ -41,6 +41,17 @@
     }
 
     let mode = $state<SignalMode>(untrack(initial));
+    // The row holds what the form shows from the start: a `SUBMIT` that is not one of this layout (a
+    // write-only datapoint reads empty) takes the composed default as an edit, so the row, its
+    // setValue and "Send" carry the same value before any field is touched.
+    $effect(() => {
+        untrack(() => {
+            const raw = values[spec.param];
+            if (typeof raw !== 'string' || parseSignalMode(spec.mode, raw) === undefined) {
+                onchange({[spec.param]: composeSignalMode(mode)});
+            }
+        });
+    });
     let filesText = $state(untrack(() => (mode.kind === 'hb-mp3' ? mode.files.join(', ') : '')));
     const composed = $derived(composeSignalMode(mode));
     const filesValid = $derived(mode.kind !== 'hb-mp3' || parseSignalFiles(filesText) !== undefined);

@@ -2,8 +2,8 @@
  * Where everything lives, in development and in a packaged app.
  *
  * The backend reads its data with `fs` through `data.file`, so it needs real directories, not
- * bundle URLs - and the two layouts differ: in development `data/dist` is a sibling of
- * `apps/electron` in the checkout, in a packaged app it is `resources/data` next to the asar (see
+ * bundle URLs - and the two layouts differ: in development it is the installed
+ * homematic-device-config's `data/dist` in the checkout's `node_modules`, in a packaged app it is `resources/data` next to the asar (see
  * `extraResources` in electron-builder.yml, and `asarUnpack` for the same reason).
  *
  * Pure string work, injected inputs, no Electron: the test can check both layouts on any OS.
@@ -24,7 +24,7 @@ export interface PathInputs {
     readonly appPath: string;
     /** `app.getPath('userData')`. */
     readonly userData: string;
-    /** The directory of the main bundle itself; the search for `data/dist` starts here. */
+    /** The directory of the main bundle itself; the search for the data starts here. */
     readonly mainDir?: string;
     /** Injected so the test can describe a tree without building one. */
     readonly exists?: (candidate: string) => boolean;
@@ -64,8 +64,12 @@ export function resolvePaths(inputs: PathInputs): HostPaths {
     };
 }
 
+/** Below an ancestor directory: where npm installs homematic-device-config's data. */
+const DATA_IN_CHECKOUT = ['node_modules', 'homematic-device-config', 'data', 'dist'] as const;
+
 /**
- * Where `data/dist` is in a checkout, found rather than assumed.
+ * Where the data is in a checkout, found rather than assumed: homematic-device-config's `data/dist`
+ * in the `node_modules` of an ancestor (the checkout's root, where npm hoists it).
  *
  * Two guesses at a fixed depth were wrong, and both silently: `apps/electron` up two is the
  * checkout when Electron was started with a directory, and `apps/electron/out/main` up two is
@@ -74,18 +78,18 @@ export function resolvePaths(inputs: PathInputs): HostPaths {
  * the smoke test came back 404 for a device type the bundled subset has.
  *
  * So the directory is searched for instead, upwards from the main bundle: the first ancestor with
- * a `data/dist` in it wins. When there is none, the old formula is the answer, because a wrong
- * path that is looked for is still better than no path at all.
+ * a `node_modules/homematic-device-config/data/dist` in it wins. When there is none, the old formula
+ * is the answer, because a wrong path that is looked for is still better than no path at all.
  */
 function developmentDataDir(inputs: PathInputs): string {
-    const fallback = path.resolve(inputs.appPath, '..', '..', 'data', 'dist');
+    const fallback = path.resolve(inputs.appPath, '..', '..', ...DATA_IN_CHECKOUT);
     const exists = inputs.exists;
     if (exists === undefined) {
         return fallback;
     }
     let directory = path.resolve(inputs.mainDir ?? inputs.appPath);
     for (;;) {
-        const candidate = path.join(directory, 'data', 'dist');
+        const candidate = path.join(directory, ...DATA_IN_CHECKOUT);
         if (exists(candidate)) {
             return candidate;
         }

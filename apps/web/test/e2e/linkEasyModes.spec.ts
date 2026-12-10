@@ -115,7 +115,7 @@ for (const [name, sender, receiver, profile] of [
 
 test('the same actuator set to "blind" in the WebUI gets the blind profiles (task 108)', async ({page}) => {
     await openLink(page, `${DRI32}:1`, `${DRBL4}:2`, 'blind');
-    const blind = require('../../../../data/dist/profiles/BLIND_VIRTUAL_RECEIVER.json') as ReceiverProfiles;
+    const blind = require('homematic-device-config/data/profiles/BLIND_VIRTUAL_RECEIVER.json') as ReceiverProfiles;
     const names = (blind.senders['MULTI_MODE_INPUT_TRANSMITTER_1'] ?? [])
         .sort((a, b) => a.id - b.id)
         .map((entry) => entry.name['de'] ?? '');

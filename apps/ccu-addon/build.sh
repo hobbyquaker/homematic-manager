@@ -98,9 +98,12 @@ WEB="$STAGE/node_modules/homematic-manager"
 mkdir -p "$TREE/app/node_modules/@homematic-manager"
 # the package's own files (dist, ui, data, package.json, README, LICENSE)
 find "$WEB" -mindepth 1 -maxdepth 1 ! -name node_modules -exec cp -a {} "$TREE/app/" \;
-# its bundled workspace packages, which npm nests inside it
+# its bundled packages, which npm nests inside it: the workspace packages and homematic-device-config
 if [ -d "$WEB/node_modules/@homematic-manager" ]; then
     cp -a "$WEB/node_modules/@homematic-manager/." "$TREE/app/node_modules/@homematic-manager/"
+fi
+if [ -d "$WEB/node_modules/homematic-device-config" ]; then
+    cp -a "$WEB/node_modules/homematic-device-config" "$TREE/app/node_modules/"
 fi
 # and its registry dependencies, which npm hoists next to it
 for entry in "$STAGE/node_modules"/*; do

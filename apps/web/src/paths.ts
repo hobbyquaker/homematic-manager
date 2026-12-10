@@ -57,12 +57,13 @@ export function uiDirCandidates(base: string = moduleDir): string[] {
     ];
 }
 
-/** Candidates for `data/dist` - the generated device metadata, icons and translations of task 9. */
+/** Candidates for the generated device metadata, icons and translations (homematic-device-config's `data/dist`). */
 export function metadataDirCandidates(base: string = moduleDir): string[] {
     return [
         path.join(base, 'data'),
         path.join(base, '..', 'data'),
-        path.resolve(base, '..', '..', '..', 'data', 'dist'),
+        // the repository: apps/web/dist -> the installed homematic-device-config's data
+        path.resolve(base, '..', '..', '..', 'node_modules', 'homematic-device-config', 'data', 'dist'),
     ];
 }
 

@@ -67,8 +67,8 @@ For the maintainer; nothing here is run by an agent.
   from — are kept outside this repository (see [../AGENTS.md](../AGENTS.md)).
 - [analysis-2026-09.md](analysis-2026-09.md) — the analysis the plan is built on: the state of the
   2.x code, the feature inventory to preserve, the write-path problem, and the issue triage.
-- [../data/README.md](../data/README.md) and [../data/NOTICE.md](../data/NOTICE.md) — where the
-  device metadata comes from, how it is renewed, and under which terms it may be used.
+- The device metadata (where it comes from, how it is renewed, under which terms it may be used) moved to the
+  package homematic-device-config on 2026-12-10: its `data/README.md` and `data/NOTICE.md`.
 - [upstream/](upstream/) — the two library bugs found while building 3.0, as patches for `binrpc`
   and `homematic-xmlrpc`: what each one is, what was measured, and which repository and file it
   belongs in.

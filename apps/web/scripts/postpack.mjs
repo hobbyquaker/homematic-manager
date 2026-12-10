@@ -10,7 +10,7 @@
  * behind they turn every `npm run lint` at the repository root into a walk over a minified bundle.
  *
  * Nothing is lost by removing them: in a checkout `defaultUiDir()` and `defaultMetadataDir()` fall
- * back to `packages/ui/dist` and `data/dist` anyway.
+ * back to `packages/ui/dist` and homematic-device-config's `data/dist` anyway.
  */
 
 import fs from 'node:fs';
@@ -19,7 +19,13 @@ import {fileURLToPath} from 'node:url';
 
 const packageDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-for (const relative of ['node_modules/@homematic-manager', 'ui', 'data', 'LICENSE']) {
+for (const relative of [
+    'node_modules/@homematic-manager',
+    'node_modules/homematic-device-config',
+    'ui',
+    'data',
+    'LICENSE',
+]) {
     const target = path.join(packageDir, relative);
     if (fs.existsSync(target)) {
         fs.rmSync(target, {recursive: true, force: true});

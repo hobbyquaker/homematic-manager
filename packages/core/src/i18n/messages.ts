@@ -13,7 +13,7 @@
  * Generated once from the 2.x file and maintained here by hand.
  */
 
-import type {Language} from '../data/types.js';
+import type {Language} from 'homematic-device-config/engine';
 
 /** A message: one string, or the two plural forms German and English need. */
 export type MessageEntry = string | {readonly one: string; readonly other: string};

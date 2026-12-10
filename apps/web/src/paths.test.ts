@@ -47,7 +47,9 @@ describe('the directory candidates', () => {
         expect(ui.at(-1)).toBe(path.resolve('/app/dist', '..', '..', '..', 'packages', 'ui', 'dist'));
         const data = metadataDirCandidates('/app/dist');
         expect(data[0]).toBe(path.join('/app/dist', 'data'));
-        expect(data.at(-1)).toBe(path.resolve('/app/dist', '..', '..', '..', 'data', 'dist'));
+        expect(data.at(-1)).toBe(
+            path.resolve('/app/dist', '..', '..', '..', 'node_modules', 'homematic-device-config', 'data', 'dist'),
+        );
     });
 
     it('pick the first one that is really there', () => {

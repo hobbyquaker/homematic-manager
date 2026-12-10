@@ -18,5 +18,8 @@
   },
   "scripts": {
     "build": "tsc -b"
+  },
+  "dependencies": {
+    "homematic-device-config": "^0.1.0"
   }
 }

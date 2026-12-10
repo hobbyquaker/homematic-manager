@@ -6,7 +6,7 @@
 
 import {describe, expect, it} from 'vitest';
 
-import {DeviceIndex, type DeviceDescription} from './index.js';
+import {DeviceIndex, type DeviceDescription} from 'homematic-device-config/engine';
 import {
     hmipSmokeGroups,
     isSmokeDetectorChannel,

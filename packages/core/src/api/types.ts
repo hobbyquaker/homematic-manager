@@ -7,11 +7,11 @@
  * ones. Parameters are positional tuples so that both transports can forward them verbatim.
  */
 
-import type {DeviceDescription} from '../devices/index.js';
+import type {DeviceDescription} from 'homematic-device-config/engine';
 import type {RpcProtocol, UserDefinedInterface} from '../interfaces/table.js';
-import type {ParamsetDescription} from '../paramset/description.js';
-import type {Paramset, ParamsetWrite, RpcWriteValue} from '../rpc/values.js';
-import type {LanguageChoice} from '../data/types.js';
+import type {ParamsetDescription} from 'homematic-device-config/engine';
+import type {Paramset, ParamsetWrite, RpcWriteValue} from 'homematic-device-config/engine';
+import type {LanguageChoice} from 'homematic-device-config/engine';
 import type {
     MetaDocument,
     MetaEnum,

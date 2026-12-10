@@ -8,11 +8,11 @@ import {linkFields, profileDescription, profileLabel} from '../../lib/util/linkF
 import {mountApp} from '../../testHarness.js';
 import hmipBlindLinkRaw from '../../../../core/test/fixtures/hmip-blind-link.json?raw';
 import hmipSwitchLinksRaw from '../../../../core/test/fixtures/hmip-switch-links.json?raw';
-import shutterVirtualReceiverRaw from '../../../../../data/dist/profiles/SHUTTER_VIRTUAL_RECEIVER.json?raw';
-import switchVirtualReceiverRaw from '../../../../../data/dist/profiles/SWITCH_VIRTUAL_RECEIVER.json?raw';
-import timeSelectorsRaw from '../../../../../data/dist/easymode-time-selectors.json?raw';
-import dimmerProfilesRaw from '../../../../../data/dist/profiles/DIMMER.json?raw';
-import hmwDimmerProfilesRaw from '../../../../../data/dist/profiles/HMW_DIMMER.json?raw';
+import shutterVirtualReceiverRaw from 'homematic-device-config/data/profiles/SHUTTER_VIRTUAL_RECEIVER.json?raw';
+import switchVirtualReceiverRaw from 'homematic-device-config/data/profiles/SWITCH_VIRTUAL_RECEIVER.json?raw';
+import timeSelectorsRaw from 'homematic-device-config/data/easymode-time-selectors.json?raw';
+import dimmerProfilesRaw from 'homematic-device-config/data/profiles/DIMMER.json?raw';
+import hmwDimmerProfilesRaw from 'homematic-device-config/data/profiles/HMW_DIMMER.json?raw';
 
 const description: ParamsetDescription = {
     SHORT_ON_TIME: {TYPE: 'FLOAT', OPERATIONS: 3, MIN: 0, MAX: 8590, UNIT: 's', TAB_ORDER: 3},

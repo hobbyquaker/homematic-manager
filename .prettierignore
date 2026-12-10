@@ -14,7 +14,6 @@ Readme.md
 # a diff of whitespace and hide the change that matters.
 packages/core/test/fixtures/meta/
 
-# the 2.7.1 easy-mode data the converter still reads (task 84) and the two 2.x catalogues the core
-# tests compare against: kept byte for byte as the 2.7.1 tag has them, so prettier leaves them alone
-data/easymodes-2.7.1/
+# the two 2.x catalogues the core tests compare against: kept byte for byte as the 2.7.1 tag has them,
+# so prettier leaves them alone (the 2.7.1 easy-mode data moved to homematic-device-config)
 packages/core/test/fixtures/2.7.1/

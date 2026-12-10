@@ -12,7 +12,7 @@
  * identity means literally the same description (roadmap task 6.3).
  */
 
-import type {DeviceIndex} from '../devices/index.js';
+import type {DeviceIndex} from 'homematic-device-config/engine';
 
 export type IneligibleReason =
     /** The channel the dialog was opened on. */

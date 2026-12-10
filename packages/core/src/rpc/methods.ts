@@ -13,7 +13,7 @@
  * Generated once from the 2.x file and then maintained here by hand.
  */
 
-import type {Language} from '../data/types.js';
+import type {Language} from 'homematic-device-config/engine';
 
 /** The argument types the specification uses. They are hints for the console's form, not a schema. */
 export type RpcParameterType =

@@ -106,7 +106,7 @@ export const OPTIONS = {
     'metadata-dir': {
         type: 'string',
         describe: 'directory of the generated device metadata, served under <base>data/',
-        defaultDescription: 'data/dist, or data/ next to the compiled host',
+        defaultDescription: "data/ next to the compiled host, or homematic-device-config's data/dist",
     },
     'ui-dev-server': {
         type: 'string',

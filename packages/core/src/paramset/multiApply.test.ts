@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import {describe, expect, it} from 'vitest';
 
 import {multiApplyEligibility} from './multiApply.js';
-import {DeviceIndex, type DeviceDescription} from '../devices/index.js';
+import {DeviceIndex, type DeviceDescription} from 'homematic-device-config/engine';
 
 const fixtures = JSON.parse(
     readFileSync(new URL('../../test/fixtures/devices.json', import.meta.url), 'utf8'),

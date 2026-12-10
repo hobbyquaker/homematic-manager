@@ -1,8 +1,7 @@
 # The build stage copies the whole context and runs `npm ci` + `npm run build` in it, so what has
-# to be here is the sources, the manifests and `data/dist` (the generated device metadata, which is
-# committed). Everything below is either rebuilt inside the image or has no business in it.
-#
-# Careful: a bare `dist` rule would drop `data/dist` and the image would ship no metadata at all.
+# to be here is the sources, the manifests and `vendor/` (homematic-device-config's packed tarball, which
+# brings the generated device metadata). Everything below is either rebuilt inside the image or has
+# no business in it.
 
 node_modules
 **/node_modules
@@ -21,10 +20,6 @@ apps/electron/dist
 # left behind by `npm pack`; `prepack.mjs` writes them again
 apps/web/ui
 apps/web/data
-
-# the pinned upstream artefacts the converter reads; `data/dist` is what ships
-data/occu
-data/upstream
 
 coverage
 *.log

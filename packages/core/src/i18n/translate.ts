@@ -11,7 +11,7 @@
  */
 
 import {MESSAGES, type MessageCatalogue, type MessageEntry} from './messages.js';
-import type {Language} from '../data/types.js';
+import type {Language} from 'homematic-device-config/engine';
 
 /** The plural categories German and English need. */
 export type PluralCategory = 'one' | 'other';

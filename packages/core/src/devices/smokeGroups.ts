@@ -17,9 +17,9 @@
  * Everything here is pure: the reads and writes are the UI store's, the shapes are decided here.
  */
 
-import type {Paramset} from '../rpc/values.js';
+import type {Paramset} from 'homematic-device-config/engine';
 
-import type {DeviceDescription, DeviceIndex} from './index.js';
+import type {DeviceDescription, DeviceIndex} from 'homematic-device-config/engine';
 
 /** How many HmIP smoke groups there are: `GROUP_1` … `GROUP_8`. */
 export const SMOKE_GROUP_COUNT = 8;

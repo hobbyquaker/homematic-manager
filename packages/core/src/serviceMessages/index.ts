@@ -11,9 +11,9 @@
  * falsy one clears it, and clearing the last message of a channel drops the channel.
  */
 
-import {deviceAddress} from '../address/address.js';
-import type {ParameterDescription} from '../paramset/description.js';
-import type {Paramset, ParamsetValue} from '../rpc/values.js';
+import {deviceAddress} from 'homematic-device-config/engine';
+import type {ParameterDescription} from 'homematic-device-config/engine';
+import type {Paramset, ParamsetValue} from 'homematic-device-config/engine';
 
 /**
  * The datapoints that are service messages. `ERROR*` is a prefix rule: devices carry `ERROR`,

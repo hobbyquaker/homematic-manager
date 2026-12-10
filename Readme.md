@@ -169,11 +169,12 @@ Der 3.0-Code steht unter [AGPL-3.0-or-later](https://www.gnu.org/licenses/agpl-3
   ungeprüft in die neuen Pakete (D-26).
 - Portierter MIT-Code aus eigenen Repositories des Autors (`cast.js` aus node-red-contrib-ccu, der
   Installer aus mqtt-interfaces-core) behält seine Nennung im Dateikopf.
-- Die Gerätedaten unter [`data/dist/`](data/) sind **kein** Teil des AGPL-Programms: sie sind aus
-  [openccu-data](https://github.com/SukramJ/openccu-data) abgeleitete eQ-3-Daten und stehen unter
-  der **Homematic Software License 2.0** — frei für private und nicht-kommerzielle Nutzung,
-  kommerzielle Weitergabe braucht die Erlaubnis von eQ-3. Die Einzelheiten stehen in
-  [data/NOTICE.md](data/NOTICE.md).
+- Die Gerätedaten (Easymode-Profile, Formulare, Übersetzungen, Gerätebilder) kommen aus dem Paket
+  `homematic-device-config` (bis zu seiner Veröffentlichung als Datei unter `vendor/`) und sind **kein**
+  Teil des AGPL-Programms: sie sind aus [openccu-data](https://github.com/SukramJ/openccu-data)
+  abgeleitete eQ-3-Daten und stehen unter der **Homematic Software License 2.0** — frei für private
+  und nicht-kommerzielle Nutzung, kommerzielle Weitergabe braucht die Erlaubnis von eQ-3. Die
+  Einzelheiten stehen in der `data/NOTICE.md` dieses Pakets.
 
 DIE SOFTWARE WIRD OHNE JEDE AUSDRÜCKLICHE ODER IMPLIZIERTE GARANTIE BEREITGESTELLT, EINSCHLIESSLICH
 DER GARANTIE ZUR BENUTZUNG FÜR DEN VORGESEHENEN ODER EINEM BESTIMMTEN ZWECK SOWIE JEGLICHER
@@ -214,6 +215,6 @@ Documentation: [docs/README.md](docs/README.md) is the index;
 [BUILD.md](BUILD.md) is how to build it; [CHANGELOG.md](CHANGELOG.md) lists what changed.
 
 Licence: **AGPL-3.0-or-later** for the 3.0 code ([LICENSE](LICENSE)), **GPL-3.0-or-later** for the
-2.x sources (tag [`2.7.1`](https://github.com/hobbyquaker/homematic-manager/tree/2.7.1)) with their contributors, and the eQ-3 device data under
-[`data/dist/`](data/) stays under the **Homematic Software License 2.0** — see
-[data/NOTICE.md](data/NOTICE.md).
+2.x sources (tag [`2.7.1`](https://github.com/hobbyquaker/homematic-manager/tree/2.7.1)) with their contributors, and the eQ-3 device data (from the package
+`homematic-device-config`, under `vendor/` until it is published) stays under the
+**Homematic Software License 2.0** — see that package's `data/NOTICE.md`.

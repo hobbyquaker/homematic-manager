@@ -36,24 +36,26 @@ afterEach(() => {
 });
 
 describe('resolvePaths', () => {
-    it('finds data/dist next to the checkout in development', () => {
+    it("finds the data in the checkout's node_modules in development", () => {
         const paths = resolvePaths({
             packaged: false,
             resourcesPath: '/ignored',
             appPath: path.join('/repo', 'apps', 'electron'),
             userData: path.join('/profile', 'Homematic Manager'),
         });
-        expect(paths.data).toBe(path.join('/repo', 'data', 'dist'));
-        expect(paths.icons).toBe(path.join('/repo', 'data', 'dist', 'icons'));
+        expect(paths.data).toBe(path.join('/repo', 'node_modules', 'homematic-device-config', 'data', 'dist'));
+        expect(paths.icons).toBe(
+            path.join('/repo', 'node_modules', 'homematic-device-config', 'data', 'dist', 'icons'),
+        );
     });
 
-    it('finds data/dist above the main bundle when Electron was started with the bundle', () => {
+    it('finds the data above the main bundle when Electron was started with the bundle', () => {
         // `electron out/main/index.js` - which is how the smoke test and `npm run preview` start it
         // - makes `app.getAppPath()` the bundle's own directory, not `apps/electron`. Two levels up
         // from there is `apps/electron/data/dist`, which does not exist, and nothing says so: the
         // device pictures simply stop appearing. Assertion 6 of the smoke test came back 404 for a
         // type the bundled subset has, and that was the reason.
-        const present = path.join('/repo', 'data', 'dist');
+        const present = path.join('/repo', 'node_modules', 'homematic-device-config', 'data', 'dist');
         const paths = resolvePaths({
             packaged: false,
             resourcesPath: '/ignored',
@@ -67,7 +69,7 @@ describe('resolvePaths', () => {
     });
 
     it('finds the same directory when Electron was started with the package directory', () => {
-        const present = path.join('/repo', 'data', 'dist');
+        const present = path.join('/repo', 'node_modules', 'homematic-device-config', 'data', 'dist');
         const paths = resolvePaths({
             packaged: false,
             resourcesPath: '/ignored',
@@ -79,7 +81,7 @@ describe('resolvePaths', () => {
         expect(paths.data).toBe(present);
     });
 
-    it('falls back to the old formula when no data/dist is anywhere above', () => {
+    it('falls back to the old formula when no data is anywhere above', () => {
         // A wrong path that was looked for beats no path at all: the backend reports a file it
         // cannot read, and the app still starts.
         const paths = resolvePaths({
@@ -90,7 +92,7 @@ describe('resolvePaths', () => {
             mainDir: path.join('/repo', 'apps', 'electron', 'out', 'main'),
             exists: () => false,
         });
-        expect(paths.data).toBe(path.join('/repo', 'data', 'dist'));
+        expect(paths.data).toBe(path.join('/repo', 'node_modules', 'homematic-device-config', 'data', 'dist'));
     });
 
     it('finds it in the app resources when packaged', () => {

@@ -16,7 +16,7 @@
  * with the list or not at all.
  */
 
-import {tryParseAddress} from './address.js';
+import {tryParseAddress} from 'homematic-device-config/engine';
 
 /** One name to write. */
 export interface RenameEntry {

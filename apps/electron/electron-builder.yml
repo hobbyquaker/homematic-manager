@@ -55,7 +55,7 @@ files:
   - '!**/*.map'
 
 extraResources:
-  - from: ../../data/dist
+  - from: ../../node_modules/homematic-device-config/data/dist
     to: data
 
 asar: true

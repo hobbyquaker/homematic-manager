@@ -38,14 +38,14 @@ COPY . .
 RUN npm ci --no-audit --no-fund
 
 # Only what the server needs, in dependency order. `apps/electron`'s `electron-vite build` is not
-# part of this image, and `data`'s `dist/` is committed rather than built.
+# part of this image, and the device data comes ready-made with homematic-device-config.
 RUN npm run build -w @homematic-manager/core \
     -w @homematic-manager/backend \
     -w @homematic-manager/ui \
     -w apps/web
 
-# `prepack.mjs` copies the built UI and `data/dist` into the package and materialises the two
-# bundled workspace packages; `postpack.mjs` undoes it. What comes out is self-contained.
+# `prepack.mjs` copies the built UI and homematic-device-config's `data/dist` into the package and
+# materialises the bundled packages; `postpack.mjs` undoes it. What comes out is self-contained.
 RUN mkdir /pack && npm pack -w apps/web --pack-destination /pack
 
 # ---------------------------------------------------------------------------------------------

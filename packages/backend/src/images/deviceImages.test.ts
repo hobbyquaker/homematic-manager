@@ -197,7 +197,13 @@ describe('DeviceImageService', () => {
     it('finds every suffixed type of the real device-icons.json under its reported spelling (B-103)', async () => {
         // read here rather than in the module: the mapping is what the pipeline ships in data/dist
         const real = JSON.parse(
-            await fs.readFile(new URL('../../../../data/dist/device-icons.json', import.meta.url), 'utf8'),
+            await fs.readFile(
+                new URL(
+                    '../../../../node_modules/homematic-device-config/data/dist/device-icons.json',
+                    import.meta.url,
+                ),
+                'utf8',
+            ),
         ) as Record<string, string>;
         const images = service({upstream: undefined, icons: () => Promise.resolve(real)});
         const suffixed = Object.keys(real).filter((key) => key.includes('_'));

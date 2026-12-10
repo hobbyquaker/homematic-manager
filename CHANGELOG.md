@@ -8,6 +8,12 @@ Versions before 3.0 are in the [releases](https://github.com/hobbyquaker/homemat
 
 ## [Unreleased]
 
+### Changed
+
+- **The device data and the easymode engine come from the new package `homematic-device-config`.** The profiles,
+  forms, translations and the logic that works on them are now maintained in one place together with the openccu-lite
+  addon lite-addon-devices. Nothing changes in what homematic-manager shows or writes.
+
 ## [3.10.1] — 2026-12-01
 
 ### Fixed

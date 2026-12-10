@@ -9,7 +9,7 @@
  */
 
 import type {BidcosInterfaceInfo} from '../api/types.js';
-import type {Paramset, ParamsetValue} from '../rpc/values.js';
+import type {Paramset, ParamsetValue} from 'homematic-device-config/engine';
 
 /** What an interface process sends instead of a value it does not have. */
 export const RSSI_UNKNOWN = 65536;

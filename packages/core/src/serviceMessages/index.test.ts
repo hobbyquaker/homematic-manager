@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 
-import type {ParameterDescription} from '../paramset/description.js';
+import type {ParameterDescription} from 'homematic-device-config/engine';
 import {
     ACKNOWLEDGEABLE_DATAPOINTS,
     countsAsServiceMessage,

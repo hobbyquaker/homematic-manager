@@ -142,7 +142,7 @@ const selected = (page: Page, field: string) =>
     );
 
 for (const [language, words] of [
-    ['en', {unlimited: 'continuously', none: 'none', unused: 'Unused', enter: 'Enter value', custom: 'Custom value'}],
+    ['en', {unlimited: 'continuously', none: 'none', unused: 'Unused', enter: 'Enter value'}],
     [
         'de',
         {
@@ -150,7 +150,6 @@ for (const [language, words] of [
             none: 'keine',
             unused: 'Nicht benutzt',
             enter: 'Wert eingeben',
-            custom: 'Eigener Wert',
         },
     ],
 ] as const) {
@@ -169,8 +168,8 @@ for (const [language, words] of [
         // what the profile sets and its form does not draw is not in the easy view at all
         await expect(page.getByTestId('param-SHORT_JT_ONDELAY')).toHaveCount(0);
 
-        // the combo box's own value opens the number - prefilled, not the special's select alone
-        await onTime.selectOption({label: words.custom});
+        // the combo box's free entry, in the WebUI's words, opens the number - prefilled, not the special's select alone
+        await onTime.selectOption({label: words.enter});
         const free = page
             .getByTestId('link-easy-form')
             .locator('[data-field="param:SHORT_ON_TIME"] input:not([disabled])');

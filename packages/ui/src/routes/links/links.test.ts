@@ -1222,7 +1222,7 @@ describe('the CCU easy mode form (task 62, D-54)', () => {
             expect(found).toBeTruthy();
             return found!;
         });
-        expect(selectedText(easySelect('param:SHORT_ON_LEVEL'))).toBe('Eigener Wert');
+        expect(selectedText(easySelect('param:SHORT_ON_LEVEL'))).toBe('Wert eingeben');
         await fireEvent.change(input, {target: {value: '40'}});
         await fireEvent.click(screen.getByTestId('link-preview'));
         await waitFor(() => {

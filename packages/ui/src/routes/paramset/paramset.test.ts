@@ -1008,7 +1008,7 @@ describe('the CCU MASTER form (task 63, D-55)', () => {
         const form = await screen.findByTestId('paramset-easy-form');
         const select = (await waitFor(() => simpleField('param:EVENT_DELAY', form))).querySelector('select')!;
         const labels = [...select.options].map((option) => option.textContent.trim());
-        expect(labels).toEqual(['5s', '30s', 'nicht benutzt', 'Eigener Wert']);
+        expect(labels).toEqual(['5s', '30s', 'nicht benutzt', 'Wert eingeben']);
     });
 
     it('writes a preset as unit and value', async () => {

@@ -334,8 +334,8 @@ test('#172: the measured times reach hmipserver seconds after the result - the o
         REFERENCE_RUNNING_TIME_TOP_BOTTOM_UNIT: 0,
         REFERENCE_RUNNING_TIME_TOP_BOTTOM_VALUE: 5878,
     });
-    // the form's free field shows a tenth of a second (5878 hundredths: 58.8 s)
-    await expect(seconds).toHaveValue('58.8', {timeout: 10_000});
+    // the form's free field shows the hundredths the device stores (5878 hundredths: 58.78 s)
+    await expect(seconds).toHaveValue('58.78', {timeout: 10_000});
     await expect(row).toHaveAttribute('data-state', 'success');
     await expect(page.getByTestId('blind-auto-calibration-status')).toHaveText(
         'Calibration finished. The measured running times were read from the device.',

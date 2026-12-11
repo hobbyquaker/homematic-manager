@@ -131,15 +131,16 @@ for (const [language, words] of [
         'de',
         {
             list: ['nach 1min', 'nach 3min', 'nach 5min', 'nach 10min', 'nach 15min', 'nach 1h', 'Inaktiv'],
-            // the parameter's own special, then homematic-device-config's free entry
-            tail: ['Nicht benutzt', 'Eigener Wert'],
+            // the free entry in the WebUI's words; the parameter's own special (111600) is the preset "Inaktiv"
+            // already, so it is not listed a second time
+            tail: ['Wert eingeben'],
         },
     ],
     [
         'en',
         {
             list: ['after 1min', 'after 3min', 'after 5min', 'after 10min', 'after 15min', 'after 1h', 'Inactive'],
-            tail: ['Unused', 'Custom value'],
+            tail: ['Enter value'],
         },
     ],
 ] as const) {

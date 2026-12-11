@@ -2,9 +2,13 @@ import {describe, expect, it} from 'vitest';
 
 import {
     DEFAULT_EVENT_BUFFER_SIZE,
+    eventDeviceAddress,
     filterEvents,
     matchesEventFilter,
+    matchesFilterTerms,
+    parseFilterTerms,
     RingBuffer,
+    type EventFilter,
     type FilterableEvent,
 } from './ringBuffer.js';
 
@@ -148,5 +152,100 @@ describe('an event without an address or a datapoint', () => {
         expect(matchesEventFilter(bare, {address: 'MEQ'})).toBe(false);
         expect(matchesEventFilter(bare, {datapoint: 'STATE'})).toBe(false);
         expect(matchesEventFilter(bare, {text: 'undefined'})).toBe(true);
+    });
+});
+
+describe('parseFilterTerms (#173)', () => {
+    it.each([
+        {text: undefined, include: [], exclude: []},
+        {text: '', include: [], exclude: []},
+        {text: '   ', include: [], exclude: []},
+        {text: 'OEQ1', include: ['oeq1'], exclude: []},
+        {text: '!OEQ1', include: [], exclude: ['oeq1']},
+        {text: ' ! OEQ1 ', include: [], exclude: ['oeq1']},
+        {text: '!OEQ1,!OEQ2', include: [], exclude: ['oeq1', 'oeq2']},
+        {text: 'OEQ, !OEQ2 ,:1', include: ['oeq', ':1'], exclude: ['oeq2']},
+        {text: '!', include: [], exclude: []},
+        {text: 'OEQ1,,!,', include: ['oeq1'], exclude: []},
+    ])('$text', ({text, include, exclude}) => {
+        expect(parseFilterTerms(text)).toEqual({include, exclude});
+    });
+});
+
+describe('matchesFilterTerms (#173)', () => {
+    it.each([
+        {value: 'OEQ0000001:1', text: '', expected: true},
+        {value: 'OEQ0000001:1', text: 'oeq', expected: true},
+        {value: 'OEQ0000001:1', text: 'MEQ', expected: false},
+        {value: 'OEQ0000001:1', text: 'MEQ,OEQ', expected: true},
+        {value: 'OEQ0000001:1', text: '!OEQ0000001', expected: false},
+        {value: 'OEQ0000002:1', text: '!OEQ0000001', expected: true},
+        {value: 'OEQ0000002:1', text: '!OEQ0000001,!OEQ0000002', expected: false},
+        {value: 'OEQ0000003:4', text: '!OEQ0000001,!OEQ0000002', expected: true},
+        {value: 'OEQ0000003:4', text: 'OEQ,!OEQ0000003', expected: false},
+        {value: 'OEQ0000004:4', text: 'OEQ,!OEQ0000003', expected: true},
+        {value: 'MEQ0000004:4', text: 'OEQ,!OEQ0000003', expected: false},
+        {value: '', text: '!OEQ', expected: true},
+        {value: '', text: 'OEQ', expected: false},
+        {value: 'RSSI_DEVICE', text: '!rssi', expected: false},
+        {value: 'ACTUAL_TEMPERATURE', text: '!rssi', expected: true},
+    ])('$value with "$text" -> $expected', ({value, text, expected}) => {
+        expect(matchesFilterTerms(value, text)).toBe(expected);
+    });
+});
+
+describe('eventDeviceAddress', () => {
+    it.each([
+        ['MEQ0123456:1', 'MEQ0123456'],
+        ['MEQ0123456', 'MEQ0123456'],
+        ['MEQ0123456:0', 'MEQ0123456'],
+        ['not:an:address', 'not:an:address'],
+    ])('%s -> %s', (address, device) => {
+        expect(eventDeviceAddress(address)).toBe(device);
+    });
+});
+
+describe('matchesEventFilter with exclusions and hidden devices (#173)', () => {
+    const thermostat = event({address: 'OEQ0000001:4', datapoint: 'ACTUAL_TEMPERATURE', value: 21.5});
+    const thermostatDevice = event({address: 'OEQ0000001', datapoint: 'RSSI_DEVICE', value: -60});
+    const other = event({address: 'MEQ0000002:1', datapoint: 'STATE', value: true});
+    const bare: FilterableEvent = {interfaceName: 'BidCos-RF'};
+
+    it.each<{name: string; filter: EventFilter; expected: [boolean, boolean, boolean, boolean]}>([
+        {name: 'no filter', filter: {}, expected: [true, true, true, true]},
+        {name: 'an empty hidden list', filter: {hiddenDevices: []}, expected: [true, true, true, true]},
+        {
+            name: 'a hidden device, all its channels',
+            filter: {hiddenDevices: ['OEQ0000001']},
+            expected: [false, false, true, true],
+        },
+        {
+            name: 'hidden, case-insensitive',
+            filter: {hiddenDevices: ['oeq0000001']},
+            expected: [false, false, true, true],
+        },
+        {
+            name: 'hidden is exact, not a substring',
+            filter: {hiddenDevices: ['OEQ000000']},
+            expected: [true, true, true, true],
+        },
+        {name: 'an excluded address', filter: {address: '!OEQ0000001'}, expected: [false, false, true, true]},
+        {name: 'an excluded channel', filter: {address: '!OEQ0000001:4'}, expected: [false, true, true, true]},
+        {name: 'an excluded datapoint', filter: {datapoint: '!RSSI'}, expected: [true, false, true, true]},
+        {name: 'include and exclude', filter: {address: 'EQ,!MEQ'}, expected: [true, true, false, false]},
+        {
+            name: 'hidden and an include',
+            filter: {hiddenDevices: ['OEQ0000001'], address: 'EQ'},
+            expected: [false, false, true, false],
+        },
+        {
+            name: 'exclusions in both boxes',
+            filter: {address: '!MEQ', datapoint: '!RSSI'},
+            expected: [true, false, false, true],
+        },
+    ])('$name', ({filter, expected}) => {
+        expect([thermostat, thermostatDevice, other, bare].map((record) => matchesEventFilter(record, filter))).toEqual(
+            expected,
+        );
     });
 });

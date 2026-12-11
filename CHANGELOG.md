@@ -13,6 +13,13 @@ Versions before 3.0 are in the [releases](https://github.com/hobbyquaker/homemat
 - **The device data and the easymode engine come from the new package `homematic-device-config`.** The profiles,
   forms, translations and the logic that works on them are now maintained in one place together with the openccu-lite
   addon lite-addon-devices. Nothing changes in what homematic-manager shows or writes.
+- **The parameter dialogs share their forms with lite-addon-devices.** The simple view of a MASTER paramset, the
+  device editors (week profiles, durations, option lists, blind calibration, signal modes) and the profiles of a link
+  are drawn by the components of `homematic-device-config`, so both tools show a device the same way. The technical
+  parameter name stays beside its label. The profiles of a link are cards under a one-line summary of what the link
+  does; choosing "Expert" is the expert view's checkbox. A time that the CCU's selector offers as "enter value" is
+  typed in seconds instead of as base and factor. A paramset the CCU has no form for shows its labelled parameters in
+  the simple view; every parameter is in the expert view as before.
 
 ## [3.10.1] — 2026-12-01
 

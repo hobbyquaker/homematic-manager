@@ -806,6 +806,15 @@ export const UI_MESSAGES: MessageCatalogue = {
     // The events tab.
     Pause: {de: 'Anhalten', en: 'Pause'},
     'Events per device': {de: 'Ereignisse je Gerät', en: 'Events per device'},
+    // #173: hiding chosen devices, and the `!` of the filter boxes.
+    'Hide this device': {de: 'Dieses Gerät ausblenden', en: 'Hide this device'},
+    'Hidden devices': {de: 'Ausgeblendete Geräte', en: 'Hidden devices'},
+    'Show {address} again': {de: '{address} wieder anzeigen', en: 'Show {address} again'},
+    'Show all again': {de: 'Alle wieder anzeigen', en: 'Show all again'},
+    'Several terms separated by commas; a leading ! hides what matches (!OEQ123,!OEQ456)': {
+        de: 'Mehrere Begriffe durch Kommas getrennt; ein vorangestelltes ! blendet Treffer aus (!OEQ123,!OEQ456)',
+        en: 'Several terms separated by commas; a leading ! hides what matches (!OEQ123,!OEQ456)',
+    },
 
     // The radio tab.
     Peer: {de: 'Gegenstelle', en: 'Peer'},

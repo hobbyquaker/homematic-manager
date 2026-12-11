@@ -8,6 +8,15 @@ Versions before 3.0 are in the [releases](https://github.com/hobbyquaker/homemat
 
 ## [Unreleased]
 
+### Added
+
+- **Hide chosen devices on the Events page.** Every event row has a button that hides its device, with all its
+  channels; the hidden devices are listed above the table, and a click on one shows it again ("Show all again" for all
+  of them). The list is remembered in the browser, per connection. The ADDRESS and PARAM filter boxes take several
+  terms separated by commas, and a term with a leading `!` hides what it matches: `!OEQ123,!OEQ456` hides two devices,
+  `!RSSI` every RSSI value; included terms narrow, excluded ones remove. The counter "Events per device" counts the
+  events that are shown. (#173, @DKathome)
+
 ## [3.10.1] — 2026-12-01
 
 ### Fixed

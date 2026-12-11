@@ -10,7 +10,7 @@
  * loaded worker.
  */
 
-import {HMIP_DIMMER, expect, simulatorReady, test} from './fixtures.js';
+import {HMIP_BUTTON, HMIP_DIMMER, expect, simulatorReady, test} from './fixtures.js';
 
 const CHANNEL = `${HMIP_DIMMER}:3`;
 const MAINTENANCE = `${HMIP_DIMMER}:0`;
@@ -72,5 +72,113 @@ test('pausing freezes the grid and unpausing catches up', async ({page, host, si
 
     await page.getByTestId('events-pause').click();
     await expect(page.getByTestId('events-paused')).toHaveCount(0);
+    await expect(rows).toHaveCount(2);
+});
+
+// #173: both HmIP devices end in the same serial part, so `D3C99ABCDE` narrows the grid to what
+// these specs raise and leaves out the connection's own `newDevices`.
+const BOTH = 'D3C99ABCDE';
+
+test('a leading ! in the filter boxes hides what matches, several terms separated by commas', async ({
+    page,
+    host,
+    sim,
+}) => {
+    await page.goto(`${host.url}#/HmIP-RF/events`);
+    await expect(page.getByTestId('events-table')).toBeVisible();
+    const rows = page.locator('[data-row-kind="row"]');
+    const address = page.getByTestId('events-filter-address');
+    const datapoint = page.getByTestId('events-filter-datapoint');
+
+    await address.fill(BOTH);
+    await expect(rows).toHaveCount(0);
+    sim.fireEvent('hmip', CHANNEL, 'STATE', true);
+    sim.fireEvent('hmip', MAINTENANCE, 'RSSI_DEVICE', -55);
+    sim.fireEvent('hmip', `${HMIP_BUTTON}:1`, 'PRESS_SHORT', true);
+    await expect(rows).toHaveCount(3);
+
+    // Includes narrow, excludes remove.
+    await address.fill(`${BOTH},!${HMIP_BUTTON}`);
+    await expect(rows).toHaveCount(2);
+    await expect(page.getByTestId('events-table')).not.toContainText('PRESS_SHORT');
+
+    await address.fill(`${BOTH}, !${HMIP_BUTTON}, !${HMIP_DIMMER}`);
+    await expect(rows).toHaveCount(0);
+
+    // A lone `!` while typing hides nothing.
+    await address.fill(`${BOTH},!`);
+    await expect(rows).toHaveCount(3);
+
+    await address.fill(BOTH);
+    await datapoint.fill('!rssi');
+    await expect(rows).toHaveCount(2);
+    await expect(page.getByTestId('events-table')).not.toContainText('RSSI_DEVICE');
+    await datapoint.fill('!rssi,!press');
+    await expect(rows).toHaveCount(1);
+    await expect(page.getByTestId('events-table')).toContainText('STATE');
+});
+
+test('a device hidden from its row goes with all its channels, stays hidden and comes back from its chip', async ({
+    page,
+    host,
+    sim,
+}) => {
+    await page.goto(`${host.url}#/HmIP-RF/events`);
+    await expect(page.getByTestId('events-table')).toBeVisible();
+    const rows = page.locator('[data-row-kind="row"]');
+    await page.getByTestId('events-filter-address').fill(BOTH);
+    await expect(page.getByTestId('events-hidden')).toHaveCount(0);
+
+    sim.fireEvent('hmip', CHANNEL, 'STATE', true);
+    sim.fireEvent('hmip', MAINTENANCE, 'RSSI_DEVICE', -55);
+    sim.fireEvent('hmip', `${HMIP_BUTTON}:1`, 'PRESS_SHORT', true);
+    await expect(rows).toHaveCount(3);
+
+    // Hiding from the STATE row of channel 3 takes the RSSI row of channel 0 as well.
+    await rows.filter({hasText: 'STATE'}).locator('[data-testid^="events-hide-"]').click();
+    await expect(rows).toHaveCount(1);
+    await expect(page.getByTestId('events-table')).toContainText('PRESS_SHORT');
+    await expect(page.getByTestId(`events-hidden-${HMIP_DIMMER}`)).toBeVisible();
+
+    // The table does not move while events arrive; the chip strip is above it and does not change.
+    const grid = page.getByTestId('events-table');
+    const before = await grid.boundingBox();
+    sim.fireEvent('hmip', CHANNEL, 'STATE', false);
+    sim.fireEvent('hmip', `${HMIP_BUTTON}:1`, 'PRESS_LONG', true);
+    await expect(rows).toHaveCount(2);
+    expect(await grid.boundingBox()).toEqual(before);
+    await expect(page.getByTestId('events-table')).not.toContainText(CHANNEL);
+
+    // Remembered in the browser: after a reload the device is still hidden.
+    await page.reload();
+    await expect(page.getByTestId(`events-hidden-${HMIP_DIMMER}`)).toBeVisible();
+
+    await page.getByTestId('events-filter-address').fill(BOTH);
+    await page.getByTestId(`events-hidden-${HMIP_DIMMER}`).click();
+    await expect(page.getByTestId('events-hidden')).toHaveCount(0);
+    sim.fireEvent('hmip', CHANNEL, 'STATE', true);
+    await expect(page.getByTestId('events-table')).toContainText(CHANNEL);
+});
+
+test('a paused grid drops a hidden device at once, and "show all" brings every one back', async ({page, host, sim}) => {
+    await page.goto(`${host.url}#/HmIP-RF/events`);
+    await expect(page.getByTestId('events-table')).toBeVisible();
+    const rows = page.locator('[data-row-kind="row"]');
+    await page.getByTestId('events-filter-address').fill(BOTH);
+
+    sim.fireEvent('hmip', CHANNEL, 'STATE', true);
+    sim.fireEvent('hmip', `${HMIP_BUTTON}:1`, 'PRESS_SHORT', true);
+    await expect(rows).toHaveCount(2);
+
+    await page.getByTestId('events-pause').click();
+    await rows.filter({hasText: 'STATE'}).locator('[data-testid^="events-hide-"]').click();
+    await expect(rows).toHaveCount(1);
+    await rows.filter({hasText: 'PRESS_SHORT'}).locator('[data-testid^="events-hide-"]').click();
+    await expect(rows).toHaveCount(0);
+    await expect(page.getByTestId('events-hidden-clear')).toBeVisible();
+
+    await page.getByTestId('events-pause').click();
+    await page.getByTestId('events-hidden-clear').click();
+    await expect(page.getByTestId('events-hidden')).toHaveCount(0);
     await expect(rows).toHaveCount(2);
 });

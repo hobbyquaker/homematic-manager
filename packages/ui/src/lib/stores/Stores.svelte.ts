@@ -13,6 +13,7 @@ import {ConsoleStore} from './ConsoleStore.svelte.js';
 import {DevicesStore} from './DevicesStore.svelte.js';
 import {EventsStore} from './EventsStore.svelte.js';
 import {GroupsStore} from './GroupsStore.svelte.js';
+import {HiddenEventDevicesStore} from './HiddenEventDevicesStore.svelte.js';
 import {HostStore} from './HostStore.svelte.js';
 import {InterfacesStore} from './InterfacesStore.svelte.js';
 import {MetaStore} from './MetaStore.svelte.js';
@@ -63,6 +64,8 @@ export class Stores {
     /** Issue #26: how often each device went unreachable. */
     readonly unreach: UnreachStore;
     readonly events: EventsStore;
+    /** #173: the devices the events tab hides, per connection profile in this browser. */
+    readonly eventsHidden: HiddenEventDevicesStore;
     readonly rpcLog: RpcLogStore;
     readonly host: HostStore;
     readonly meta: MetaStore;
@@ -107,6 +110,9 @@ export class Stores {
         this.events = new EventsStore(transport, this.notices, {
             ...(options.eventCapacity === undefined ? {} : {capacity: options.eventCapacity}),
         });
+        this.eventsHidden = new HiddenEventDevicesStore(this.app.storage, () =>
+            profileKey(this.app.config?.connection.host ?? ''),
+        );
         this.rpcLog = new RpcLogStore(transport, this.notices);
         this.meta = new MetaStore(transport, {
             ...(options.dataSource === undefined ? {} : {source: options.dataSource}),

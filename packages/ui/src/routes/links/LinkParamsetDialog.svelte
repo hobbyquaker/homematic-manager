@@ -26,7 +26,9 @@
 
     import {untrack} from 'svelte';
 
-    import {LinkSummary, ParameterForm, ProfilePicker} from 'homematic-device-config/svelte';
+    import LinkSummary from 'homematic-device-config/svelte/LinkSummary';
+    import ParameterForm from 'homematic-device-config/svelte/ParameterForm';
+    import ProfilePicker from 'homematic-device-config/svelte/ProfilePicker';
     import Dialog from 'occulite-ui/components/Dialog';
     import MultiSelect from 'occulite-ui/components/MultiSelect';
     import type {MultiSelectOption} from 'occulite-ui';
@@ -43,7 +45,6 @@
     import ParameterRow from '../paramset/ParameterRow.svelte';
     import WritePreviewDialog from '../paramset/WritePreviewDialog.svelte';
 
-    import {withParameterIds} from '../paramset/simpleView.js';
     import SenderEasyForm from './SenderEasyForm.svelte';
 
     interface Props {
@@ -266,11 +267,9 @@
     const profileParams = $derived(
         new Set((linkView?.groups ?? []).flatMap((group) => group.fields.flatMap((field) => field.params))),
     );
-    /** The chosen profile's fields, with the parameter ids under the words (decided 2026-12-11). */
+    /** The chosen profile's fields; the form shows the parameter ids under the words (decided 2026-12-11). */
     const easyGroups = $derived(
-        !expert && linkView?.profile !== undefined && profileParams.size > 0
-            ? withParameterIds(linkView.groups)
-            : undefined,
+        !expert && linkView?.profile !== undefined && profileParams.size > 0 ? linkView.groups : undefined,
     );
     const easyParams = $derived(expert ? profileParams : new Set<string>());
 
@@ -943,13 +942,14 @@
             {/if}
             <div class="hmm-link-list hmm-param-table" data-testid="link-receiver-params">
                 {#if easyGroups && receiverDescription}
-                    <div class="hmm-link-simple hmm-simple-ids hmm-param-table-wide" data-testid="link-easy-form">
+                    <div class="hmm-link-simple hmm-param-table-wide" data-testid="link-easy-form">
                         <ParameterForm
                             groups={easyGroups}
                             description={receiverDescription}
                             values={current}
                             onchange={(writes) => (edited = {...edited, ...writes})}
                             idPrefix="link-easy"
+                            showIds
                         />
                     </div>
                 {:else}

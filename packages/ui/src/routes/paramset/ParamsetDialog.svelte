@@ -15,7 +15,8 @@
         editorContext as buildEditorContext,
         multiApplyEligibility,
     } from '@homematic-manager/core';
-    import {DeviceEditors, ParameterForm} from 'homematic-device-config/svelte';
+    import DeviceEditors from 'homematic-device-config/svelte/editors/DeviceEditors';
+    import ParameterForm from 'homematic-device-config/svelte/ParameterForm';
     import {untrack} from 'svelte';
 
     import Dialog from 'occulite-ui/components/Dialog';
@@ -53,7 +54,7 @@
     import ShutterManualCalibration from './ShutterManualCalibration.svelte';
     import SuppressRow from './SuppressRow.svelte';
     import WritePreviewDialog from './WritePreviewDialog.svelte';
-    import {withParameterIds, withPowerScale} from './simpleView.js';
+    import {withPowerScale} from './simpleView.js';
 
     interface Props {
         open?: boolean;
@@ -279,14 +280,12 @@
     const textParams = $derived(new Set(textFields.map((field) => field.name)));
     const editorCovered = $derived(new Set([...coveredParameters(shownEditors), ...textParams]));
     const easyGroups = $derived(
-        withParameterIds(
-            (simpleView?.groups ?? []).map((group) => ({
-                ...group,
-                fields: group.fields.filter(
-                    (field) => field.params.length === 0 || !field.params.every((param) => editorCovered.has(param)),
-                ),
-            })),
-        ),
+        (simpleView?.groups ?? []).map((group) => ({
+            ...group,
+            fields: group.fields.filter(
+                (field) => field.params.length === 0 || !field.params.every((param) => editorCovered.has(param)),
+            ),
+        })),
     );
     /** Task 110: the power meter's thresholds in watts in the simple view too. */
     const easyForm = $derived(description ? withPowerScale(easyGroups, description, merged(), deviceType) : undefined);
@@ -896,7 +895,7 @@
         <div class="hmm-paramset-list hmm-param-table" class:hmm-paramset-raw={paramset === 'ROUTING_TABLE'}>
             {#if easy && description}
                 <div
-                    class="hmm-paramset-simple hmm-simple-ids hmm-param-table-wide"
+                    class="hmm-paramset-simple hmm-param-table-wide"
                     data-testid="paramset-easy-form"
                     data-source={simpleView?.source ?? 'loading'}
                 >
@@ -909,6 +908,7 @@
                                 values={easyForm.values}
                                 onchange={(writes) => changeMany(easyForm.stored(writes))}
                                 idPrefix="paramset-easy"
+                                showIds
                             />
                         {/if}
                     {/if}

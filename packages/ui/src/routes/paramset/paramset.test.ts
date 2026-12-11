@@ -972,7 +972,8 @@ describe('the CCU MASTER form (task 63, D-55)', () => {
         const form = await screen.findByTestId('paramset-easy-form');
         // task 135: homematic-device-config's form, the parameter id under the words
         const led = await waitFor(() => simpleField('param:LED_DISABLE_CHANNELSTATE', form));
-        expect(led.querySelector('label')?.textContent).toBe('Geräte-LED deaktivieren\nLED_DISABLE_CHANNELSTATE');
+        expect(led.querySelector('.hdc-label-text')?.textContent).toBe('Geräte-LED deaktivieren');
+        expect(led.querySelector('.hdc-label-id')?.textContent.trim()).toBe('LED_DISABLE_CHANNELSTATE');
         const select = timeSelect(form);
         // M x 2 = 120 s
         expect(select.selectedOptions[0]?.textContent).toBe('2 Minuten');
@@ -1217,9 +1218,9 @@ describe('a MASTER form whose controls repeat (B-73, #168)', () => {
         expect(form.querySelectorAll('[data-field="param:LOGIC_COMBINATION"]')).toHaveLength(1);
         expect(form.querySelectorAll('[data-field="param:LOGIC_COMBINATION_2"]')).toHaveLength(1);
         expect(form.querySelectorAll('[data-field="param:POSITION_SAVE_TIME"]')).toHaveLength(1);
-        expect(simpleField('param:LOGIC_COMBINATION', form).querySelector('label')?.textContent).toBe(
-            'Verknüpfungsregel Jalousiesteuerung\nLOGIC_COMBINATION',
-        );
+        const rule = simpleField('param:LOGIC_COMBINATION', form);
+        expect(rule.querySelector('.hdc-label-text')?.textContent).toBe('Verknüpfungsregel Jalousiesteuerung');
+        expect(rule.querySelector('.hdc-label-id')?.textContent.trim()).toBe('LOGIC_COMBINATION');
         expect(form.querySelector('[data-field="param:PERMANENT_FULL_RX"]')).toBeNull();
     });
 });
@@ -1314,9 +1315,9 @@ describe("a MASTER form drawn by the channel's channelMode (task 75)", () => {
         const form = await openMaster(CHANNEL);
         await waitFor(() => simpleField('param:LOGIC_COMBINATION', form));
         expect(form.querySelector('[data-field="param:LOGIC_COMBINATION_2"]')).toBeNull();
-        expect(simpleField('param:LOGIC_COMBINATION', form).querySelector('label')?.textContent).toBe(
-            'Verknüpfungsregel\nLOGIC_COMBINATION',
-        );
+        const rule = simpleField('param:LOGIC_COMBINATION', form);
+        expect(rule.querySelector('.hdc-label-text')?.textContent).toBe('Verknüpfungsregel');
+        expect(rule.querySelector('.hdc-label-id')?.textContent.trim()).toBe('LOGIC_COMBINATION');
         expect(transport.calls.filter((call) => call.method === 'channel.mode').map((call) => call.params)).toEqual([
             ['HmIP-RF', CHANNEL],
         ]);

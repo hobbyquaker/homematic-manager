@@ -367,12 +367,13 @@ for (const theme of ['light', 'dark'] as const) {
             const block = page.getByTestId('paramset-easy-form');
             await expect(block).toBeVisible();
 
-            // the CCU's form draws the running times: the words, and the raw name as the second line
-            const top = block.locator('[data-field="time:REFERENCE_RUNNING_TIME_TOP_BOTTOM"] .hdc-label');
-            await expect(top).toHaveText('Running time top to bottom\nREFERENCE_RUNNING_TIME_TOP_BOTTOM');
+            // the CCU's form draws the running times: the words, and the raw names as the second line
+            const top = block.locator('[data-field="time:REFERENCE_RUNNING_TIME_TOP_BOTTOM"]');
+            await expect(top.locator('.hdc-label-text')).toHaveText('Running time top to bottom');
+            await expect(top.locator('.hdc-label-id')).toContainText('REFERENCE_RUNNING_TIME_TOP_BOTTOM_UNIT');
             await expect(
-                block.locator('[data-field="time:REFERENCE_RUNNING_TIME_BOTTOM_TOP"] .hdc-label'),
-            ).toContainText('Running time bottom to top');
+                block.locator('[data-field="time:REFERENCE_RUNNING_TIME_BOTTOM_TOP"] .hdc-label-text'),
+            ).toHaveText('Running time bottom to top');
 
             const rows = page.locator('[data-testid="paramset-easy-form"] .hdc-field, .hmm-autocal');
             expect(await rows.count()).toBeGreaterThan(3);
@@ -383,6 +384,13 @@ for (const theme of ['light', 'dark'] as const) {
                     const found: string[] = [];
                     const name = label.textContent?.trim().slice(0, 40) ?? '';
                     for (const part of label.children) {
+                        // the raw names' line ends in an ellipsis by design: the label's tooltip holds them whole
+                        if (part.classList.contains('hdc-label-id')) {
+                            if (!(label.title || '').includes(part.textContent?.trim() ?? '')) {
+                                found.push(`${name}: names not in the tooltip`);
+                            }
+                            continue;
+                        }
                         if (part.scrollWidth > part.clientWidth + 1) found.push(`${name}: cut off`);
                     }
                     const a = label.getBoundingClientRect();

@@ -148,17 +148,6 @@ body {
     grid-column: 1 / -1;
 }
 
-/* Task 135: homematic-device-config's form fields carry the parameter id on a line of their own under the words */
-.hmm-simple-ids .hdc-label {
-    white-space: pre-line;
-}
-/* a narrow dialog: a time's select and its reserved free field go onto two lines instead of past the edge (the free
-   field keeps its box in every state, so the row is as tall whether it shows or not) */
-.hmm-simple-ids .hdc-control {
-    flex-wrap: wrap;
-    row-gap: 4px;
-}
-
 @container hmm-param-table (max-width: 599px) {
     .hmm-param-table-row {
         display: flex;

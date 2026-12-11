@@ -1134,8 +1134,10 @@ describe('the CCU easy mode form (task 62, D-54)', () => {
         // BASE_1_H x 31 is "for ever"
         expect(selectedText(easySelect('time:SHORT_ON'))).toBe('dauerhaft');
         // the words and, as in the expert view, the parameter's id
-        expect(easyField('time:SHORT_ON')?.querySelector('.hdc-label')?.textContent).toBe(
-            'Einschaltdauer\nSHORT_ON_TIME',
+        const onTime = easyField('time:SHORT_ON');
+        expect(onTime?.querySelector('.hdc-label-text')?.textContent).toBe('Einschaltdauer');
+        expect(onTime?.querySelector('.hdc-label-id')?.textContent.trim()).toBe(
+            'SHORT_ON_TIME_BASE, SHORT_ON_TIME_FACTOR',
         );
     });
 

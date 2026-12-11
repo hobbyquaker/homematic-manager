@@ -1,41 +1,5 @@
-import type {
-    Paramset,
-    ParamsetDescription,
-    PowerThresholdScale,
-    SimpleField,
-    SimpleGroup,
-    Writes,
-} from '@homematic-manager/core';
-import {fromScaledDisplay, powerThresholdScale, timePrefix, toScaledDisplay} from '@homematic-manager/core';
-
-/**
- * The parameter id a field of homematic-device-config's simple view stands for: the parameter, or the common name of a
- * duration pair (`SHORT_ON_TIME` for `SHORT_ON_TIME_BASE` / `_FACTOR`). A choice among value subsets writes several
- * parameters and has no one id.
- */
-export function fieldParameterId(field: SimpleField): string | undefined {
-    if (field.kind === 'param') return field.param;
-    if (field.kind === 'time') return timePrefix(field.pair);
-    return undefined;
-}
-
-/**
- * Task 135: the Homematic Manager shows the technical parameter names beside the words, in the easy forms too (the
- * decision of 2026-12-11: its users are technically versed). homematic-device-config's `ParameterField` draws the
- * field's label and nothing else, so the id goes into the label, on a line of its own (`white-space: pre-line` under
- * `.hmm-simple-ids`, app.css): "Einschaltdauer" / "SHORT_ON_TIME".
- */
-export function withParameterIds(groups: readonly SimpleGroup[]): SimpleGroup[] {
-    return groups.map((group) => ({
-        ...group,
-        fields: group.fields.map((field) => {
-            const id = fieldParameterId(field);
-            return id === undefined || field.label === id || field.label.endsWith(`\n${id}`)
-                ? field
-                : {...field, label: `${field.label}\n${id}`};
-        }),
-    }));
-}
+import type {Paramset, ParamsetDescription, PowerThresholdScale, SimpleGroup, Writes} from '@homematic-manager/core';
+import {fromScaledDisplay, powerThresholdScale, toScaledDisplay} from '@homematic-manager/core';
 
 /** The simple view's groups with the values and the description they are drawn from, and the way back. */
 export interface ScaledForm {

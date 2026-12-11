@@ -9,6 +9,7 @@ import type {
     OptionPreset,
     ReceiverProfiles,
     ReceiverTypeAliases,
+    Overrides,
     TimeSelectorOption,
     Transport,
     Translations,
@@ -80,6 +81,11 @@ export class TransportDataSource implements DataSource {
     async masterForms(): Promise<Record<string, MasterFormEntry>> {
         const file = await this.#file<{byParamsetId?: Record<string, MasterFormEntry>}>(DATA_FILES.masterForms);
         return file?.byParamsetId ?? {};
+    }
+
+    /** homematic-device-config's hand-made overlay of the simple view (order, groups, expert-only rows). */
+    async overrides(): Promise<Overrides> {
+        return (await this.#file<Overrides>(DATA_FILES.overrides)) ?? {};
     }
 
     async timeSelectors(): Promise<Record<string, TimeSelectorOption[]>> {

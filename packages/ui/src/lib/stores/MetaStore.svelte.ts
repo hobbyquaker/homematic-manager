@@ -7,12 +7,21 @@ import type {
     MasterChannel,
     MasterView,
     OptionPreset,
+    Overrides,
+    ReceiverTypeAliases,
+    SimpleLinkView,
     TimeSelectorOption,
     Paramset,
     ParamsetDescription,
     Transport,
 } from '@homematic-manager/core';
-import {EasyModeEngine, TranslationLookup} from '@homematic-manager/core';
+import {
+    EasyModeEngine,
+    SimpleViewEngine,
+    TranslationLookup,
+    resolveAlias,
+    simpleLinkView,
+} from '@homematic-manager/core';
 
 import {TransportDataSource} from './dataSource.js';
 
@@ -43,15 +52,26 @@ export class MetaStore {
     /** Task 62: the easy mode's time selector presets, by selector type; loaded with the presets. */
     timeSelectors = $state<Record<string, TimeSelectorOption[]>>({});
 
+    /** Task 135: homematic-device-config's overlay of the simple view and the receiver folders' aliases. */
+    overrides = $state<Overrides>({});
+    aliases = $state<ReceiverTypeAliases>({});
+
     readonly source: DataSource;
     readonly engine: EasyModeEngine;
+    /**
+     * homematic-device-config's simple view over the same data and engine: the easy forms of the paramset and link
+     * dialogs (which fields, in which groups, with which words and controls).
+     */
+    readonly simple: SimpleViewEngine;
 
     #language: Language | undefined;
     #loading: Promise<void> | undefined;
+    #simpleLoading: Promise<void> | undefined;
 
     constructor(transport: Transport, options: MetaStoreOptions = {}) {
         this.source = options.source ?? new TransportDataSource(transport);
         this.engine = new EasyModeEngine(this.source);
+        this.simple = new SimpleViewEngine(this.source, this.engine);
     }
 
     /**
@@ -88,6 +108,52 @@ export class MetaStore {
             this.timeSelectors = timeSelectors;
         }
         return this.presets;
+    }
+
+    /** Task 135: what {@link linkView} needs besides the profiles - the overlay, the aliases, the presets. Once. */
+    loadSimple(): Promise<void> {
+        this.#simpleLoading ??= (async () => {
+            const [overrides, aliases] = await Promise.all([
+                this.source.overrides?.() ?? Promise.resolve({}),
+                this.source.receiverTypeAliases(),
+                this.loadPresets(),
+            ]);
+            this.overrides = overrides;
+            this.aliases = aliases;
+        })();
+        return this.#simpleLoading;
+    }
+
+    /**
+     * Task 135: homematic-device-config's simple view of a link - the profiles on offer, the detected one, the chosen
+     * profile's fields and the summary - from profiles the dialog has loaded already, so that it can follow every edit
+     * without a read (`SimpleViewEngine.link` would resolve the profile types, and with them MASTER reads, each time).
+     */
+    linkView(input: {
+        readonly profiles: readonly LinkProfile[];
+        readonly receiverType: string;
+        readonly values: Paramset;
+        readonly metadata?: LinkSenderMetadata | undefined;
+        readonly profileId?: number | undefined;
+        readonly description: ParamsetDescription;
+        readonly channelType: string;
+    }): SimpleLinkView {
+        return simpleLinkView({
+            profiles: input.profiles,
+            receiverType: resolveAlias(input.receiverType, this.aliases),
+            values: input.values,
+            ...(input.metadata === undefined ? {} : {metadata: input.metadata}),
+            ...(input.profileId === undefined ? {} : {profileId: input.profileId}),
+            context: {
+                lookup: this.lookup,
+                language: this.#language ?? 'en',
+                presets: this.presets,
+                timeSelectors: this.timeSelectors,
+                overrides: this.overrides,
+                description: input.description,
+                channelType: input.channelType,
+            },
+        });
     }
 
     /**

@@ -16,7 +16,7 @@ import {
     wholeLinkPayload,
     serviceMessageParameters,
 } from '../../lib/util/paramsetForm.js';
-import {expandRowName, mountApp} from '../../testHarness.js';
+import {expandRowName, expertView, mountApp, simpleField} from '../../testHarness.js';
 
 const description: ParamsetDescription = {
     ON_TIME: {
@@ -312,9 +312,7 @@ describe('the paramset dialog', () => {
             await fireEvent.click(within(parent).getByRole('button', {name: expandRowName()}));
         }
         await fireEvent.click(screen.getByTestId(`paramset-${address}-MASTER`));
-        await waitFor(() => {
-            expect(document.querySelectorAll('[data-testid^="param-"]').length).toBeGreaterThan(0);
-        });
+        await expertView();
     }
 
     /** The rows in the order the dialog draws them. */
@@ -904,7 +902,7 @@ describe('the CCU MASTER form (task 63, D-55)', () => {
             channelType: 'KEY_TRANSCEIVER',
             controls: [
                 {kind: 'param', param: 'LED_DISABLE_CHANNELSTATE', label: {de: 'Geräte-LED deaktivieren'}},
-                {kind: 'param', param: 'EVENT_DELAY', option: 'duration'},
+                {kind: 'param', param: 'EVENT_DELAY', option: 'duration', label: {de: 'Ereignisverzögerung'}},
                 {
                     kind: 'time',
                     prefix: 'REPEATED_LONG_PRESS_TIMEOUT',
@@ -922,6 +920,13 @@ describe('the CCU MASTER form (task 63, D-55)', () => {
         const parent = document.querySelector<HTMLElement>('[data-row-id="0001D8A9B7C6D5"]')!;
         await fireEvent.click(within(parent).getByRole('button', {name: expandRowName()}));
         await fireEvent.click(await screen.findByTestId(`paramset-${CHANNEL}-MASTER`));
+    }
+
+    /** The time selector of the long-press timeout pair. */
+    function timeSelect(form: HTMLElement): HTMLSelectElement {
+        const field = form.querySelector<HTMLElement>('[data-field^="time:"]');
+        if (field === null) throw new Error('no time field');
+        return field.querySelector('select')!;
     }
 
     beforeEach(() => {
@@ -965,15 +970,17 @@ describe('the CCU MASTER form (task 63, D-55)', () => {
     it('shows only the CCU form, the time as one selector, and hides the rest', async () => {
         await openButton();
         const form = await screen.findByTestId('paramset-easy-form');
-        expect(within(form).getByTestId('param-LED_DISABLE_CHANNELSTATE')).toBeTruthy();
-        expect(within(form).getByText('Geräte-LED deaktivieren')).toBeTruthy();
-        const select = within(form).getByTestId<HTMLSelectElement>('easy-time-select-REPEATED_LONG_PRESS_TIMEOUT');
+        // task 135: homematic-device-config's form, the parameter id under the words
+        const led = await waitFor(() => simpleField('param:LED_DISABLE_CHANNELSTATE', form));
+        expect(led.querySelector('label')?.textContent).toBe('Geräte-LED deaktivieren\nLED_DISABLE_CHANNELSTATE');
+        const select = timeSelect(form);
         // M x 2 = 120 s
         expect(select.selectedOptions[0]?.textContent).toBe('2 Minuten');
+        expect(form.querySelector('[data-field="param:PERMANENT_FULL_RX"]')).toBeNull();
         expect(screen.queryByTestId('param-PERMANENT_FULL_RX')).toBeNull();
         expect(screen.queryByTestId('param-REPEATED_LONG_PRESS_TIMEOUT_UNIT')).toBeNull();
         // the duration editor of task 10 would edit the same pair a second time: not in the easy mode
-        expect(screen.queryByTestId('duration-REPEATED_LONG_PRESS_TIMEOUT')).toBeNull();
+        expect(document.querySelector('[data-editor="duration-pairs"]')).toBeNull();
     });
 
     // task 67: the expert view is the raw values and nothing else - no form, no device editor, and
@@ -985,7 +992,7 @@ describe('the CCU MASTER form (task 63, D-55)', () => {
         await waitFor(() => {
             expect(screen.getByTestId('param-REPEATED_LONG_PRESS_TIMEOUT_UNIT')).toBeTruthy();
         });
-        expect(screen.queryByTestId('duration-REPEATED_LONG_PRESS_TIMEOUT')).toBeNull();
+        expect(document.querySelector('[data-editor="duration-pairs"]')).toBeNull();
         expect(screen.queryByTestId('paramset-easy-form')).toBeNull();
         // "as well" means beside an editor; with none shown the box is not offered
         expect(screen.queryByTestId('paramset-show-covered')).toBeNull();
@@ -997,14 +1004,16 @@ describe('the CCU MASTER form (task 63, D-55)', () => {
     // showed "stringtablelogicor" where the expert view said "OR (höherer Pegel hat Priorität)"
     it("names a preset by the WebUI's label, not by its key", async () => {
         await openButton();
-        const select = await screen.findByTestId<HTMLSelectElement>('easy-preset-select-EVENT_DELAY');
+        const form = await screen.findByTestId('paramset-easy-form');
+        const select = (await waitFor(() => simpleField('param:EVENT_DELAY', form))).querySelector('select')!;
         const labels = [...select.options].map((option) => option.textContent.trim());
-        expect(labels).toEqual(['5s', '30s', 'nicht benutzt', 'Wert eingeben']);
+        expect(labels).toEqual(['5s', '30s', 'nicht benutzt', 'Eigener Wert']);
     });
 
     it('writes a preset as unit and value', async () => {
         await openButton();
-        const select = await screen.findByTestId<HTMLSelectElement>('easy-time-select-REPEATED_LONG_PRESS_TIMEOUT');
+        const form = await screen.findByTestId('paramset-easy-form');
+        const select = await waitFor(() => timeSelect(form));
         await fireEvent.change(select, {target: {value: '0'}});
         await fireEvent.click(screen.getByTestId('paramset-preview'));
         await waitFor(() => {
@@ -1014,7 +1023,8 @@ describe('the CCU MASTER form (task 63, D-55)', () => {
 
     it('shows every parameter raw with the expert view, the form ones marked', async () => {
         await openButton();
-        await screen.findByTestId('paramset-easy-form');
+        const form = await screen.findByTestId('paramset-easy-form');
+        await waitFor(() => simpleField('param:LED_DISABLE_CHANNELSTATE', form));
         await fireEvent.click(screen.getByTestId('paramset-expert'));
         await waitFor(() => {
             expect(screen.getByTestId('param-PERMANENT_FULL_RX')).toBeTruthy();
@@ -1029,16 +1039,19 @@ describe('the CCU MASTER form (task 63, D-55)', () => {
         expect(marked('PERMANENT_FULL_RX')).toBe(false);
     });
 
-    it('keeps the full list, without the checkbox, where the channel type has no form', async () => {
+    // task 135: without a form, the simple view's generic fallback - the visible parameters with a word in the string
+    // table - replaces the list of every parameter; the expert view still has all of them
+    it('shows the labelled parameters where the channel type has no form, and every one in the expert view', async () => {
         await mountApp({transport, hash: '#/BidCos-RF/devices'});
         const parent = document.querySelector<HTMLElement>('[data-row-id="MEQ0123456"]')!;
         await fireEvent.click(within(parent).getByRole('button', {name: expandRowName()}));
         await fireEvent.click(screen.getByTestId('paramset-MEQ0123456:1-MASTER'));
-        await waitFor(() => {
-            expect(document.querySelectorAll('[data-testid^="param-"]').length).toBeGreaterThan(0);
-        });
-        expect(screen.queryByTestId('paramset-easy-form')).toBeNull();
-        expect(screen.queryByTestId('paramset-expert')).toBeNull();
+        const form = await screen.findByTestId('paramset-easy-form');
+        await waitFor(() => expect(form.getAttribute('data-source')).toBe('generic'));
+        expect(form.querySelector('[data-field="param:LOGGING"]')).toBeTruthy();
+        expect(document.querySelectorAll('[data-testid^="param-"]')).toHaveLength(0);
+        await expertView();
+        expect(screen.getByTestId('param-LOGGING')).toBeTruthy();
     });
 });
 
@@ -1079,8 +1092,9 @@ describe('the MASTER form by paramset id (task 64)', () => {
     it("shows the form the paramset id names, and asks for the id with the channel's address", async () => {
         await openSwitch();
         const form = await screen.findByTestId('paramset-easy-form');
-        expect(within(form).getByTestId('param-LOGGING')).toBeTruthy();
-        expect(screen.queryByTestId('param-TRANSMIT_TRY_MAX')).toBeNull();
+        await waitFor(() => expect(form.getAttribute('data-source')).toBe('form'));
+        expect(simpleField('param:LOGGING', form)).toBeTruthy();
+        expect(form.querySelector('[data-field="param:TRANSMIT_TRY_MAX"]')).toBeNull();
         expect(
             transport.calls.filter((call) => call.method === 'paramset.id').map((call) => call.params),
         ).toContainEqual(['BidCos-RF', CHANNEL]);
@@ -1105,12 +1119,11 @@ describe('the MASTER form by paramset id (task 64)', () => {
     it('keeps the channel type and offers no internal key where the interface has no paramset id', async () => {
         transport.result('paramset.id', '');
         await openSwitch();
-        await waitFor(() => {
-            expect(document.querySelectorAll('[data-testid^="param-"]').length).toBeGreaterThan(0);
-        });
-        expect(screen.queryByTestId('paramset-easy-form')).toBeNull();
+        const form = await screen.findByTestId('paramset-easy-form');
+        await waitFor(() => expect(form.getAttribute('data-source')).toBe('generic'));
         expect(screen.queryByTestId('paramset-internal-key')).toBeNull();
-        expect(screen.getByTestId('param-TRANSMIT_TRY_MAX')).toBeTruthy();
+        // the channel type's view: the labelled parameters of the description, LOGGING among them
+        expect(form.querySelector('[data-field="param:LOGGING"]')).toBeTruthy();
     });
 });
 
@@ -1200,12 +1213,14 @@ describe('a MASTER form whose controls repeat (B-73, #168)', () => {
         await fireEvent.click(within(parent).getByRole('button', {name: expandRowName()}));
         await fireEvent.click(await screen.findByTestId(`paramset-${CHANNEL}-MASTER`));
         const form = await screen.findByTestId('paramset-easy-form');
-        expect(within(form).getAllByTestId('param-LOGIC_COMBINATION')).toHaveLength(1);
-        expect(within(form).getAllByTestId('param-LOGIC_COMBINATION_2')).toHaveLength(1);
-        expect(within(form).getAllByTestId('param-POSITION_SAVE_TIME')).toHaveLength(1);
-        expect(within(form).getByText('Verknüpfungsregel Jalousiesteuerung')).toBeTruthy();
-        expect(within(form).queryByText('Verknüpfungsregel')).toBeNull();
-        expect(screen.queryByTestId('param-PERMANENT_FULL_RX')).toBeNull();
+        await waitFor(() => simpleField('param:POSITION_SAVE_TIME', form));
+        expect(form.querySelectorAll('[data-field="param:LOGIC_COMBINATION"]')).toHaveLength(1);
+        expect(form.querySelectorAll('[data-field="param:LOGIC_COMBINATION_2"]')).toHaveLength(1);
+        expect(form.querySelectorAll('[data-field="param:POSITION_SAVE_TIME"]')).toHaveLength(1);
+        expect(simpleField('param:LOGIC_COMBINATION', form).querySelector('label')?.textContent).toBe(
+            'Verknüpfungsregel Jalousiesteuerung\nLOGIC_COMBINATION',
+        );
+        expect(form.querySelector('[data-field="param:PERMANENT_FULL_RX"]')).toBeNull();
     });
 });
 
@@ -1297,9 +1312,11 @@ describe("a MASTER form drawn by the channel's channelMode (task 75)", () => {
     it('draws the shutter way for a channel set to shutter: no slat rule', async () => {
         transport.respond('channel.mode', () => 'shutter');
         const form = await openMaster(CHANNEL);
-        await waitFor(() => expect(within(form).queryByTestId('param-LOGIC_COMBINATION_2')).toBeNull());
-        expect(within(form).getByTestId('param-LOGIC_COMBINATION')).toBeTruthy();
-        expect(within(form).getByText('Verknüpfungsregel')).toBeTruthy();
+        await waitFor(() => simpleField('param:LOGIC_COMBINATION', form));
+        expect(form.querySelector('[data-field="param:LOGIC_COMBINATION_2"]')).toBeNull();
+        expect(simpleField('param:LOGIC_COMBINATION', form).querySelector('label')?.textContent).toBe(
+            'Verknüpfungsregel\nLOGIC_COMBINATION',
+        );
         expect(transport.calls.filter((call) => call.method === 'channel.mode').map((call) => call.params)).toEqual([
             ['HmIP-RF', CHANNEL],
         ]);
@@ -1308,22 +1325,24 @@ describe("a MASTER form drawn by the channel's channelMode (task 75)", () => {
     it('draws the blind way for a blind channel, and for one whose mode is not set yet', async () => {
         transport.respond('channel.mode', () => 'blind');
         let form = await openMaster(CHANNEL);
-        await waitFor(() => expect(within(form).getByTestId('param-LOGIC_COMBINATION_2')).toBeTruthy());
-        expect(within(form).getByText('Verknüpfungsregel Jalousiesteuerung')).toBeTruthy();
+        await waitFor(() => simpleField('param:LOGIC_COMBINATION_2', form));
+        expect(simpleField('param:LOGIC_COMBINATION', form).querySelector('label')?.textContent).toContain(
+            'Verknüpfungsregel Jalousiesteuerung',
+        );
         cleanup();
 
         transport.respond('channel.mode', () => '');
         form = await openMaster(CHANNEL);
-        await waitFor(() => expect(within(form).getByTestId('param-LOGIC_COMBINATION_2')).toBeTruthy());
+        await waitFor(() => simpleField('param:LOGIC_COMBINATION_2', form));
     });
 
     it('reads the metadata once per opened dialog, however often the view is recomputed', async () => {
         transport.respond('channel.mode', () => 'shutter');
         const form = await openMaster(CHANNEL);
-        await waitFor(() => expect(within(form).queryByTestId('param-LOGIC_COMBINATION_2')).toBeNull());
-        const field = within(within(form).getByTestId('param-POSITION_SAVE_TIME')).getByRole('spinbutton');
-        await fireEvent.input(field, {target: {value: '1.5'}});
-        await fireEvent.input(field, {target: {value: '2'}});
+        const field = (await waitFor(() => simpleField('param:POSITION_SAVE_TIME', form))).querySelector('input')!;
+        await fireEvent.change(field, {target: {value: '1.5'}});
+        await fireEvent.change(field, {target: {value: '2'}});
+        await waitFor(() => expect(field.value).toBe('2'));
         expect(transport.calls.filter((call) => call.method === 'channel.mode')).toHaveLength(1);
     });
 });
@@ -1344,8 +1363,8 @@ describe("a power meter's thresholds in watts (task 110)", () => {
         SWITCH_VIRTUAL_RECEIVER: {
             channelType: 'SWITCH_VIRTUAL_RECEIVER',
             controls: [
-                {kind: 'param', param: 'COND_TX_THRESHOLD_LO'},
-                {kind: 'param', param: 'COND_TX_THRESHOLD_HI'},
+                {kind: 'param', param: 'COND_TX_THRESHOLD_LO', label: {de: 'Untere Schwelle'}},
+                {kind: 'param', param: 'COND_TX_THRESHOLD_HI', label: {de: 'Obere Schwelle'}},
             ],
         },
     };
@@ -1356,11 +1375,15 @@ describe("a power meter's thresholds in watts (task 110)", () => {
         const parent = document.querySelector<HTMLElement>('[data-row-id="000A1B2C3D4E5F"]')!;
         await fireEvent.click(within(parent).getByRole('button', {name: expandRowName()}));
         await fireEvent.click(await screen.findByTestId(`paramset-${CHANNEL}-MASTER`));
-        await screen.findByTestId('param-COND_TX_THRESHOLD_HI');
+        await waitFor(() => simpleField('param:COND_TX_THRESHOLD_HI'));
     }
 
+    /** Task 135: the field of homematic-device-config's form in the simple view, the raw row in the expert view. */
     function input(param: string): HTMLInputElement {
-        return within(screen.getByTestId(`param-${param}`)).getByRole<HTMLInputElement>('spinbutton');
+        const row = document.querySelector<HTMLElement>(`[data-testid="param-${param}"]`);
+        return row === null
+            ? simpleField(`param:${param}`).querySelector('input')!
+            : within(row).getByRole<HTMLInputElement>('spinbutton');
     }
 
     beforeEach(() => {
@@ -1403,15 +1426,12 @@ describe("a power meter's thresholds in watts (task 110)", () => {
         expect(input('COND_TX_THRESHOLD_LO').value).toBe('50');
         expect(input('COND_TX_THRESHOLD_HI').max).toBe('1150');
         expect(input('COND_TX_THRESHOLD_HI').step).toBe('0.01');
-        const row = screen.getByTestId('param-COND_TX_THRESHOLD_HI');
-        expect(row.querySelector('.hmm-param-unit')?.textContent).toBe('W');
-        expect(row.querySelector('.hmm-param-range')?.textContent).toBe('0 … 1150');
-        expect(row.querySelector('.hmm-param-default')?.textContent).toContain('100 W');
+        expect(simpleField('param:COND_TX_THRESHOLD_HI').querySelector('.hdc-unit')?.textContent).toBe('W');
     });
 
     it('writes the watts typed as hundredths, rounded rather than truncated', async () => {
         await openChannel();
-        await fireEvent.input(input('COND_TX_THRESHOLD_LO'), {target: {value: '12.34'}});
+        await fireEvent.change(input('COND_TX_THRESHOLD_LO'), {target: {value: '12.34'}});
         await fireEvent.click(screen.getByTestId('paramset-preview'));
         await screen.findByTestId('write-preview');
         await fireEvent.click(screen.getByTestId('write-confirm'));
@@ -1429,7 +1449,7 @@ describe("a power meter's thresholds in watts (task 110)", () => {
     it('warns while the upper threshold is below the lower one', async () => {
         await openChannel();
         expect(screen.queryByTestId('paramset-warnings')).toBeNull();
-        await fireEvent.input(input('COND_TX_THRESHOLD_HI'), {target: {value: '40'}});
+        await fireEvent.change(input('COND_TX_THRESHOLD_HI'), {target: {value: '40'}});
         await waitFor(() => {
             expect(screen.getByTestId('paramset-warnings').textContent).toContain('COND_TX_THRESHOLD_HI');
         });
@@ -1472,6 +1492,7 @@ describe("a channel's mode changed while it has links (task 118)", () => {
         const parent = document.querySelector<HTMLElement>('[data-row-id="000A1B2C3D4E5F"]')!;
         await fireEvent.click(within(parent).getByRole('button', {name: expandRowName()}));
         await fireEvent.click(await screen.findByTestId(`paramset-${CHANNEL}-MASTER`));
+        await expertView();
         await screen.findByTestId('param-CHANNEL_OPERATION_MODE');
         await waitFor(() => {
             expect(transport.lastCall('links.peers')).toEqual(['HmIP-RF', CHANNEL]);

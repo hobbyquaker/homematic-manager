@@ -11,7 +11,7 @@ import {fireEvent, screen, waitFor, within} from '@testing-library/svelte';
 import {beforeEach, describe, expect, it} from 'vitest';
 
 import {MockTransport} from '../lib/transport/MockTransport.js';
-import {expandRowName, mountApp} from '../testHarness.js';
+import {expandRowName, expertView, mountApp} from '../testHarness.js';
 
 import type {StagedInput} from '../lib/stores/ChangeSetStore.svelte.js';
 
@@ -167,9 +167,7 @@ describe('what can be staged', () => {
         const parent = document.querySelector<HTMLElement>('[data-row-id="MEQ0123456"]');
         await fireEvent.click(within(parent as HTMLElement).getByRole('button', {name: expandRowName()}));
         await fireEvent.click(screen.getByTestId('paramset-MEQ0123456:1-MASTER'));
-        await waitFor(() => {
-            expect(document.querySelectorAll('[data-testid^="param-"]').length).toBeGreaterThan(0);
-        });
+        await expertView();
 
         const logging = within(screen.getByTestId('param-LOGGING')).getByRole('combobox');
         await fireEvent.change(logging, {target: {value: '0'}});

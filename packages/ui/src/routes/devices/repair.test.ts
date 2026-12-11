@@ -5,7 +5,7 @@ import {beforeEach, describe, expect, it} from 'vitest';
 import {MockTransport} from '../../lib/transport/MockTransport.js';
 import {offersRepair, serviceMessageExplanation} from '../../lib/util/deviceGrid.js';
 import {readBack} from '../../lib/util/paramsetForm.js';
-import {expandRowName, mountApp} from '../../testHarness.js';
+import {expandRowName, expertView, mountApp} from '../../testHarness.js';
 
 /**
  * What the lab measured in task 6 (`docs/config-pending.md`), as far as the UI is concerned:
@@ -223,6 +223,7 @@ describe('the read-back after a write', () => {
         const parent = document.querySelector<HTMLElement>('[data-row-id="MEQ0123456"]')!;
         await fireEvent.click(within(parent).getByRole('button', {name: expandRowName()}));
         await fireEvent.click(screen.getByTestId('paramset-MEQ0123456:1-MASTER'));
+        await expertView();
         await waitFor(() => {
             expect(screen.getByTestId('param-LOGGING')).toBeTruthy();
         });
@@ -248,6 +249,7 @@ describe('the read-back after a write', () => {
         const parent = document.querySelector<HTMLElement>('[data-row-id="MEQ0123456"]')!;
         await fireEvent.click(within(parent).getByRole('button', {name: expandRowName()}));
         await fireEvent.click(screen.getByTestId('paramset-MEQ0123456:1-MASTER'));
+        await expertView();
         await waitFor(() => {
             expect(screen.getByTestId('param-LOGGING')).toBeTruthy();
         });

@@ -16,8 +16,6 @@
         STORM_THRESHOLD,
         UI_HINT,
         applyStormProfile,
-        easyForm,
-        easyFormParams,
         linkProfileTypes,
         paramsetIdentity,
         senderFormFor,
@@ -28,11 +26,12 @@
 
     import {untrack} from 'svelte';
 
+    import {LinkSummary, ParameterForm, ProfilePicker} from 'homematic-device-config/svelte';
     import Dialog from 'occulite-ui/components/Dialog';
     import MultiSelect from 'occulite-ui/components/MultiSelect';
     import type {MultiSelectOption} from 'occulite-ui';
     import {getStores} from '../../lib/stores/context.js';
-    import {linkFields, profileDescription, profileLabel, type LinkField} from '../../lib/util/linkForm.js';
+    import {linkFields, profileLabel, type LinkField} from '../../lib/util/linkForm.js';
     import {
         buildPreview,
         linkReadBack,
@@ -44,7 +43,7 @@
     import ParameterRow from '../paramset/ParameterRow.svelte';
     import WritePreviewDialog from '../paramset/WritePreviewDialog.svelte';
 
-    import EasyForm from '../paramset/EasyForm.svelte';
+    import {withParameterIds} from '../paramset/simpleView.js';
     import SenderEasyForm from './SenderEasyForm.svelte';
 
     interface Props {
@@ -241,27 +240,39 @@
     }
 
     /**
-     * Task 62 (D-54): the CCU easy mode's form of the chosen profile on this device. With it, the
-     * easy mode shows only those controls; without it (no extracted form, the expert profile) every
-     * parameter, as before. In the expert view every parameter is shown raw, and the rows the easy
-     * mode covers are marked.
+     * Task 135 (task 62, D-54): homematic-device-config's simple view of this link - the profiles on offer as cards,
+     * the detected one, the chosen profile's fields in the WebUI's words, and the summary ("Treppenhauslicht, 3 min").
+     * Computed from the loaded profiles at the values on screen. Without fields for the chosen profile (no extracted
+     * form) every parameter is shown, as before. In the expert view every parameter is shown raw, and the rows the
+     * easy mode covers are marked.
      */
-    const profileForm = $derived(
-        receiverDescription && profile && profile.id !== EXPERT_PROFILE_ID
-            ? easyForm(profile, receiverDescription)
+    const current = $derived.by(() => merged());
+    const linkView = $derived(
+        receiverDescription &&
+            profiles.length > 0 &&
+            profilesFor === `${profileReceiverType}|${profileSenderType}` &&
+            loadedFor !== ''
+            ? stores.meta.linkView({
+                  profiles,
+                  receiverType: profileReceiverType,
+                  values: current,
+                  metadata,
+                  profileId: profileId === EXPERT_PROFILE_ID ? undefined : profileId,
+                  description: receiverDescription,
+                  channelType: receiverType,
+              })
             : undefined,
     );
-    const form = $derived(expert ? undefined : profileForm);
-    const easyParams = $derived(expert ? easyFormParams(profileForm, metadata?.subsets) : new Set<string>());
-    const fieldsByName = $derived(
-        new Map(
-            (receiverDescription
-                ? linkFields(receiverDescription, {metadata, presets: stores.meta.presets, profile})
-                : []
-            ).map((field) => [field.name, field]),
-        ),
+    const profileParams = $derived(
+        new Set((linkView?.groups ?? []).flatMap((group) => group.fields.flatMap((field) => field.params))),
     );
-    const current = $derived.by(() => merged());
+    /** The chosen profile's fields, with the parameter ids under the words (decided 2026-12-11). */
+    const easyGroups = $derived(
+        !expert && linkView?.profile !== undefined && profileParams.size > 0
+            ? withParameterIds(linkView.groups)
+            : undefined,
+    );
+    const easyParams = $derived(expert ? profileParams : new Set<string>());
 
     /** Other links of the same sender and receiver channel types - the 2.x multi-select. */
     const targetOptions = $derived<MultiSelectOption[]>(
@@ -378,6 +389,7 @@
             stores.meta.profilesFor(profileReceiverType, profileSenderType),
             stores.meta.linkMetadataFor(profileReceiverType, profileSenderType),
             stores.meta.loadPresets(),
+            stores.meta.loadSimple(),
         ]).then(([list, meta]) => {
             if (token !== profilesToken) {
                 return;
@@ -831,29 +843,32 @@
             -->
             <div class="hmm-link-profile">
                 <div class="hmm-link-row">
-                    <label>
-                        <span>{t('Profile')}</span>
-                        <select
-                            class="hmm-select"
-                            data-testid="link-profile"
-                            value={String(profileId)}
-                            onchange={(event) => chooseProfile(Number(event.currentTarget.value))}
-                        >
-                            {#each profiles as entry (entry.id)}
-                                <option value={String(entry.id)}>{profileLabel(entry, stores.i18n.language)}</option>
-                            {/each}
-                        </select>
-                    </label>
+                    <span class="hmm-link-summary" data-testid="link-summary">
+                        <span class="hmm-link-summary-label">{t('Profile')}:</span>
+                        {#if linkView}
+                            <LinkSummary view={linkView} />
+                        {:else}
+                            <span>{profile ? profileLabel(profile, stores.i18n.language) : '—'}</span>
+                        {/if}
+                    </span>
                     <label class="hmm-link-expert">
                         <input type="checkbox" bind:checked={expert} data-testid="link-expert" />
                         <span>{t('Expert view')}</span>
                     </label>
                 </div>
 
-                {#if profile && !expert}
-                    <p class="hmm-link-profile-text" data-testid="link-profile-description">
-                        {profileDescription(profile, stores.i18n.language)}
-                    </p>
+                {#if linkView}
+                    <!-- Task 135: the profiles as cards; choosing one applies its values, nothing is written yet -->
+                    <div class="hmm-link-profiles" data-testid="link-profile" data-value={String(profileId)}>
+                        <ProfilePicker
+                            offered={linkView.offered}
+                            selected={profileId === EXPERT_PROFILE_ID ? undefined : profileId}
+                            custom={linkView.custom && linkView.profile === undefined}
+                            customLabel={linkView.summaryParts.profile}
+                            label={t('Profile')}
+                            onselect={chooseProfile}
+                        />
+                    </div>
                 {/if}
 
                 <div class="hmm-link-row">
@@ -919,7 +934,7 @@
                         'Marked: the parameters the easy mode of this profile shows',
                     )}
                 </p>
-            {:else if !expert && !form && profile && profile.id !== EXPERT_PROFILE_ID}
+            {:else if !expert && !easyGroups && profile && profile.id !== EXPERT_PROFILE_ID}
                 <p class="hmm-link-hint" data-testid="link-easy-unknown">
                     {t(
                         "The CCU's form for this profile is not known here: every parameter is shown, the ones the profile fixes greyed out.",
@@ -927,20 +942,16 @@
                 </p>
             {/if}
             <div class="hmm-link-list hmm-param-table" data-testid="link-receiver-params">
-                {#if form && receiverDescription}
-                    <EasyForm
-                        {form}
-                        testId="link-easy-form"
-                        fields={fieldsByName}
-                        values={current}
-                        changed={(param) => Object.prototype.hasOwnProperty.call(edited, param)}
-                        description={receiverDescription}
-                        channelType={receiverType}
-                        subsets={metadata?.subsets}
-                        presets={stores.meta.presets}
-                        timeSelectors={stores.meta.timeSelectors}
-                        onchange={(changes) => (edited = {...edited, ...changes})}
-                    />
+                {#if easyGroups && receiverDescription}
+                    <div class="hmm-link-simple hmm-simple-ids hmm-param-table-wide" data-testid="link-easy-form">
+                        <ParameterForm
+                            groups={easyGroups}
+                            description={receiverDescription}
+                            values={current}
+                            onchange={(writes) => (edited = {...edited, ...writes})}
+                            idPrefix="link-easy"
+                        />
+                    </div>
                 {:else}
                     {#each fields as field (field.name)}
                         <div
@@ -1094,9 +1105,22 @@
         white-space: nowrap;
     }
 
-    .hmm-link-profile-text {
-        margin: 0;
-        color: var(--hmm-fg-muted);
+    /* Task 135: the link's summary in one line, truncated with the whole sentence as its tooltip */
+    .hmm-link-summary {
+        display: flex;
+        align-items: baseline;
+        gap: 6px;
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    .hmm-link-summary-label {
+        flex: none;
+    }
+
+    .hmm-link-simple {
+        padding: 6px 0;
+        --hmm-form-label-width: min(240px, 40%);
     }
 
     .hmm-link-list {

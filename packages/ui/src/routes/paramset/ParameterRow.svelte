@@ -541,8 +541,11 @@
     }
 
     .hmm-param-special,
+    /* shrinks in a dialog squeezed to its minimum, so the expert view's row never runs past the table */
     .hmm-param-preset {
+        flex: 0 1 130px;
         width: 130px;
+        min-width: 48px;
         max-width: 100%;
     }
 

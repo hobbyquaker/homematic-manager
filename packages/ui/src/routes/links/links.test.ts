@@ -14,6 +14,37 @@ import timeSelectorsRaw from 'homematic-device-config/data/easymode-time-selecto
 import dimmerProfilesRaw from 'homematic-device-config/data/profiles/DIMMER.json?raw';
 import hmwDimmerProfilesRaw from 'homematic-device-config/data/profiles/HMW_DIMMER.json?raw';
 
+/** The link dialog's profile cards: the profile it shows, the ids and labels it offers, a click on one. */
+const profileValue = (): string | null => screen.queryByTestId('link-profile')?.getAttribute('data-value') ?? null;
+const profileCards = (): HTMLElement[] => [
+    ...document.querySelectorAll<HTMLElement>(
+        '[data-testid="link-profile"] [data-profile]:not([data-profile="custom"])',
+    ),
+];
+const profileIds = (): string[] => profileCards().map((card) => card.dataset['profile'] ?? '');
+const profileLabels = (): string[] =>
+    profileCards().map((card) => card.querySelector('.hdc-card-label')?.textContent.trim() ?? '');
+const checkedProfileLabel = (): string | undefined =>
+    profileCards()
+        .find((card) => card.getAttribute('aria-checked') === 'true')
+        ?.querySelector('.hdc-card-label')
+        ?.textContent.trim();
+async function chooseProfile(id: string): Promise<void> {
+    await fireEvent.click(document.querySelector(`[data-testid="link-profile"] [data-profile="${id}"]`)!);
+}
+/** A field of the link's easy form by its id (`param:SHORT_ON_LEVEL`, `time:SHORT_ON`), and its select. */
+const easyField = (id: string): HTMLElement | null =>
+    document.querySelector<HTMLElement>(`[data-testid="link-easy-form"] [data-field="${id}"]`);
+const easySelect = (id: string): HTMLSelectElement => {
+    const select = easyField(id)?.querySelector('select');
+    if (!select) throw new Error(`no select in ${id}`);
+    return select;
+};
+/** The field's free input, when it shows (it keeps its place hidden otherwise). */
+const freeInput = (id: string): HTMLInputElement | null =>
+    easyField(id)?.querySelector<HTMLInputElement>('input:not([disabled])') ?? null;
+const selectedText = (select: HTMLSelectElement): string | undefined => select.selectedOptions[0]?.textContent.trim();
+
 const description: ParamsetDescription = {
     SHORT_ON_TIME: {TYPE: 'FLOAT', OPERATIONS: 3, MIN: 0, MAX: 8590, UNIT: 's', TAB_ORDER: 3},
     SHORT_ON_LEVEL: {TYPE: 'FLOAT', OPERATIONS: 3, MIN: 0, MAX: 1, UNIT: '100%', TAB_ORDER: 2},
@@ -557,26 +588,19 @@ describe('the link paramset dialog', () => {
         expect(reads).toContainEqual(['HmIP-RF', '0001D8A9B7C6D5:1', '000A1B2C3D4E5F:4']);
     });
 
-    it('offers the profiles of the data set, expert first', async () => {
+    it('offers the profiles of the data set as cards', async () => {
         await openLink();
-        const select = screen.getByTestId<HTMLSelectElement>('link-profile');
         await waitFor(() => {
-            expect([...select.options].map((option) => option.textContent)).toEqual([
-                'Experte',
-                'Einschalten',
-                'Treppenhauslicht',
-            ]);
+            expect(profileLabels()).toEqual(['Einschalten', 'Treppenhauslicht']);
         });
     });
 
     it('applies a profile, greys out what it fixes and sets UI_HINT', async () => {
         await openLink();
-        const select = await waitFor(() => {
-            const found = screen.getByTestId<HTMLSelectElement>('link-profile');
-            expect(found.options.length).toBe(3);
-            return found;
+        await waitFor(() => {
+            expect(profileIds()).toHaveLength(2);
         });
-        await fireEvent.change(select, {target: {value: '2'}});
+        await chooseProfile('2');
 
         await waitFor(() => {
             const row = screen.getByTestId('param-SHORT_ACTION_TYPE');
@@ -608,26 +632,24 @@ describe('the link paramset dialog', () => {
             expect(stores.links.of('HmIP-RF').length).toBeGreaterThan(0);
         });
         await fireEvent.dblClick(document.querySelector('[data-row-id="0001D8A9B7C6D5:1->000A1B2C3D4E5F:4"]')!);
-        const select = await waitFor(() => {
-            const found = screen.getByTestId<HTMLSelectElement>('link-profile');
-            expect(found.value).toBe('2');
-            return found;
+        await waitFor(() => {
+            expect(profileValue()).toBe('2');
         });
         const time = (): string =>
             (within(screen.getByTestId('param-SHORT_ON_TIME')).getByRole('spinbutton') as HTMLInputElement).value;
         expect(time()).toBe('30');
 
         // away and back: the WebUI shows the link's own values for its profile, not the last profile's
-        await fireEvent.change(select, {target: {value: '1'}});
-        await fireEvent.change(select, {target: {value: '2'}});
+        await chooseProfile('1');
+        await chooseProfile('2');
         await waitFor(() => {
             expect(time()).toBe('30');
         });
         const before = stores.notices.items.length;
 
         // the two parameters this firmware lacks: one line, not a warning each
-        await fireEvent.change(select, {target: {value: '1'}});
-        await fireEvent.change(select, {target: {value: '2'}});
+        await chooseProfile('1');
+        await chooseProfile('2');
         const added = stores.notices.items.slice(before);
         expect(added.filter((notice) => notice.level === 'warn')).toEqual([]);
         expect(added.map((notice) => notice.message)).toEqual([
@@ -908,21 +930,20 @@ describe('the link paramset dialog', () => {
         await waitFor(() => {
             expect(stores.links.of('HmIP-RF').length).toBe(2);
         });
-        const select = (): HTMLSelectElement => screen.getByTestId<HTMLSelectElement>('link-profile');
 
         await fireEvent.dblClick(document.querySelector(`[data-row-id="${first.SENDER}->${first.RECEIVER}"]`)!);
         await waitFor(() => {
-            expect(select().value).toBe('1');
+            expect(profileValue()).toBe('1');
         });
         await fireEvent.click(screen.getByTestId('link-paramset-dialog').querySelector('.hmm-dialog-close')!);
 
         await fireEvent.dblClick(document.querySelector(`[data-row-id="${second.SENDER}->${second.RECEIVER}"]`)!);
         // Not the first link's profile while the second link's values are still on their way.
         await new Promise((resolve) => setTimeout(resolve, 20));
-        expect(screen.queryByTestId<HTMLSelectElement>('link-profile')?.value).not.toBe('1');
+        expect(profileValue()).not.toBe('1');
         releaseSecond();
         await waitFor(() => {
-            expect(select().value).toBe('2');
+            expect(profileValue()).toBe('2');
         });
         expect(screen.queryByTestId('param-SHORT_ON_TIME')).toBeTruthy();
     });
@@ -1015,7 +1036,7 @@ describe('the CCU easy mode form (task 62, D-54)', () => {
                     },
                     controls: [
                         {kind: 'time', prefix: 'SHORT_ON_TIME', selector: 'timeOnOff', label: {de: 'Einschaltdauer'}},
-                        {kind: 'param', param: 'SHORT_ON_LEVEL', option: 'DIM_ONLEVEL'},
+                        {kind: 'param', param: 'SHORT_ON_LEVEL', option: 'DIM_ONLEVEL', label: {de: 'Einschaltpegel'}},
                         // an optical-signal control: not on this device's form
                         {kind: 'param', param: 'SHORT_OPTICAL_SIGNAL_COLOR', requires: ['SHORT_OPTICAL_SIGNAL_COLOR']},
                     ],
@@ -1050,7 +1071,7 @@ describe('the CCU easy mode form (task 62, D-54)', () => {
         });
         await fireEvent.dblClick(document.querySelector(`[data-row-id="${SENDER}->${RECEIVER}"]`)!);
         await waitFor(() => {
-            expect(screen.getByTestId<HTMLSelectElement>('link-profile').value).toBe('1');
+            expect(profileValue()).toBe('1');
         });
         return stores;
     }
@@ -1098,13 +1119,12 @@ describe('the CCU easy mode form (task 62, D-54)', () => {
 
     it('shows only the controls of the CCU form, the time as one selector', async () => {
         await openLink();
-        const form = await waitFor(() => screen.getByTestId('link-easy-form'));
-        expect(within(form).getByTestId('easy-time-SHORT_ON')).toBeTruthy();
+        await waitFor(() => {
+            expect(easyField('time:SHORT_ON')).toBeTruthy();
+        });
         // the level as the WebUI's combo box, on its current preset; no free field
-        expect(
-            within(form).getByTestId<HTMLSelectElement>('easy-preset-select-SHORT_ON_LEVEL').selectedOptions[0]
-                ?.textContent,
-        ).toBe('100%');
+        expect(selectedText(easySelect('param:SHORT_ON_LEVEL'))).toBe('100%');
+        expect(freeInput('param:SHORT_ON_LEVEL')).toBeNull();
         expect(screen.queryByTestId('param-SHORT_ON_LEVEL')).toBeNull();
         // what the profile writes by itself, and what this device lacks, are not on the form
         expect(screen.queryByTestId('param-SHORT_ACTION_TYPE')).toBeNull();
@@ -1112,9 +1132,11 @@ describe('the CCU easy mode form (task 62, D-54)', () => {
         expect(screen.queryByTestId('param-SHORT_ON_TIME_BASE')).toBeNull();
         expect(screen.queryByTestId('param-SHORT_OPTICAL_SIGNAL_COLOR')).toBeNull();
         // BASE_1_H x 31 is "for ever"
-        const select = screen.getByTestId<HTMLSelectElement>('easy-time-select-SHORT_ON');
-        expect(select.selectedOptions[0]?.textContent).toBe('dauerhaft');
-        expect(within(screen.getByTestId('easy-time-SHORT_ON')).getByText('Einschaltdauer')).toBeTruthy();
+        expect(selectedText(easySelect('time:SHORT_ON'))).toBe('dauerhaft');
+        // the words and, as in the expert view, the parameter's id
+        expect(easyField('time:SHORT_ON')?.querySelector('.hdc-label')?.textContent).toBe(
+            'Einschaltdauer\nSHORT_ON_TIME',
+        );
     });
 
     it("renders a preset's WebUI template in the current language (B-82)", async () => {
@@ -1145,9 +1167,7 @@ describe('the CCU easy mode form (task 62, D-54)', () => {
         });
         const stores = await openLink();
         const options = (): string[] =>
-            [...screen.getByTestId<HTMLSelectElement>('easy-preset-select-SHORT_ON_LEVEL').options].map(
-                (option) => option.textContent,
-            );
+            [...easySelect('param:SHORT_ON_LEVEL').options].map((option) => option.textContent.trim());
         await waitFor(() => {
             expect(options().slice(0, 2)).toEqual(['nach 1min', 'Inaktiv']);
         });
@@ -1158,9 +1178,9 @@ describe('the CCU easy mode form (task 62, D-54)', () => {
         });
     });
 
-    it('writes a preset as base and factor, and "enter value" opens the raw pair', async () => {
+    it('writes a preset as base and factor', async () => {
         await openLink();
-        const select = await waitFor(() => screen.getByTestId<HTMLSelectElement>('easy-time-select-SHORT_ON'));
+        const select = await waitFor(() => easySelect('time:SHORT_ON'));
         await fireEvent.change(select, {target: {value: '1'}});
         await fireEvent.click(screen.getByTestId('link-preview'));
         await waitFor(() => {
@@ -1171,17 +1191,40 @@ describe('the CCU easy mode form (task 62, D-54)', () => {
         expect(screen.getByTestId('preview-SHORT_ON_TIME_BASE').textContent).toContain('BASE_5_S');
     });
 
-    it('opens the free field of a combo box for "enter value", and a preset writes its value', async () => {
+    /** The receiver's stored link values with some of them changed. */
+    function storedWith(changed: Record<string, number>): void {
+        const stored = transport.handlerFor('paramset.get');
+        transport.respond('paramset.get', (interfaceName, address, paramset) =>
+            address === RECEIVER
+                ? {...(stored(interfaceName, address, paramset) as object), ...changed}
+                : stored(interfaceName, address, paramset),
+        );
+    }
+
+    it('writes the value of a preset of a combo box', async () => {
         await openLink();
-        const select = await waitFor(() => screen.getByTestId<HTMLSelectElement>('easy-preset-select-SHORT_ON_LEVEL'));
-        await fireEvent.change(select, {target: {value: '0'}});
-        await fireEvent.change(select, {target: {value: '-1'}});
-        await waitFor(() => {
-            expect(screen.getByTestId('param-SHORT_ON_LEVEL')).toBeTruthy();
-        });
+        const select = await waitFor(() => easySelect('param:SHORT_ON_LEVEL'));
+        const fifty = [...select.options].find((option) => option.textContent.trim() === '50%')!.value;
+        await fireEvent.change(select, {target: {value: fifty}});
         await fireEvent.click(screen.getByTestId('link-preview'));
         await waitFor(() => {
             expect(screen.getByTestId('preview-SHORT_ON_LEVEL').textContent).toContain('0.5');
+        });
+    });
+
+    it('opens the free field of a combo box for a value none of its presets has', async () => {
+        storedWith({SHORT_ON_LEVEL: 0.3});
+        await openLink();
+        const input = await waitFor(() => {
+            const found = freeInput('param:SHORT_ON_LEVEL');
+            expect(found).toBeTruthy();
+            return found!;
+        });
+        expect(selectedText(easySelect('param:SHORT_ON_LEVEL'))).toBe('Eigener Wert');
+        await fireEvent.change(input, {target: {value: '40'}});
+        await fireEvent.click(screen.getByTestId('link-preview'));
+        await waitFor(() => {
+            expect(screen.getByTestId('preview-SHORT_ON_LEVEL').textContent).toContain('0.4');
         });
     });
 
@@ -1198,8 +1241,8 @@ describe('the CCU easy mode form (task 62, D-54)', () => {
                 : found;
         });
         await openLink();
-        const select = await waitFor(() => screen.getByTestId<HTMLSelectElement>('easy-time-select-SHORT_ON'));
-        await fireEvent.change(select, {target: {value: '3'}});
+        await waitFor(() => screen.getByTestId('link-easy-form'));
+        await fireEvent.click(screen.getByTestId('link-expert'));
         const factor = await waitFor(() => screen.getByTestId('param-SHORT_ON_TIME_FACTOR'));
         expect(factor.querySelector('.hmm-param-label span')?.textContent).toBe('Zeitfaktor');
         expect(factor.querySelector('.hmm-param-id')?.textContent).toBe('SHORT_ON_TIME_FACTOR');
@@ -1209,15 +1252,25 @@ describe('the CCU easy mode form (task 62, D-54)', () => {
         expect(base.querySelector('.hmm-param-id')).toBeNull();
     });
 
-    it('opens base and factor raw for "enter value"', async () => {
+    it('shows a time none of the selector has as "enter value" in seconds, and writes it as base and factor', async () => {
+        // BASE_1_S x 17: 17 s
+        storedWith({SHORT_ON_TIME_BASE: 1, SHORT_ON_TIME_FACTOR: 17});
         await openLink();
-        const select = await waitFor(() => screen.getByTestId<HTMLSelectElement>('easy-time-select-SHORT_ON'));
-        expect(screen.queryByTestId('param-SHORT_ON_TIME_BASE')).toBeNull();
-        await fireEvent.change(select, {target: {value: '3'}});
-        await waitFor(() => {
-            expect(screen.getByTestId('param-SHORT_ON_TIME_BASE')).toBeTruthy();
-            expect(screen.getByTestId('param-SHORT_ON_TIME_FACTOR')).toBeTruthy();
+        const input = await waitFor(() => {
+            const found = freeInput('time:SHORT_ON');
+            expect(found).toBeTruthy();
+            return found!;
         });
+        expect(selectedText(easySelect('time:SHORT_ON'))).toBe('Wert eingeben');
+        expect(input.value).toBe('17');
+        expect(screen.queryByTestId('param-SHORT_ON_TIME_BASE')).toBeNull();
+        await fireEvent.change(input, {target: {value: '90'}});
+        await fireEvent.click(screen.getByTestId('link-preview'));
+        await waitFor(() => {
+            // 90 s = BASE_5_S x 18
+            expect(screen.getByTestId('preview-SHORT_ON_TIME_FACTOR').textContent).toContain('18');
+        });
+        expect(screen.getByTestId('preview-SHORT_ON_TIME_BASE').textContent).toContain('BASE_5_S');
     });
 
     it('shows every parameter raw in the expert view, the easy-mode ones marked', async () => {
@@ -1244,7 +1297,7 @@ describe('the CCU easy mode form (task 62, D-54)', () => {
 
     it('falls back to every parameter, with a hint, for a profile without a form', async () => {
         await openLink();
-        await fireEvent.change(screen.getByTestId('link-profile'), {target: {value: '2'}});
+        await chooseProfile('2');
         await waitFor(() => {
             expect(screen.getByTestId('link-easy-unknown')).toBeTruthy();
         });
@@ -1266,7 +1319,7 @@ describe('an HmIP toggle link with the real profile data (B-77)', () => {
     };
     let transport: MockTransport;
 
-    async function openLink(values: Record<string, number | boolean>): Promise<HTMLSelectElement> {
+    async function openLink(values: Record<string, number | boolean>): Promise<void> {
         const demoGet = transport.handlerFor('paramset.get');
         transport.respond('paramset.get', (interfaceName, address, paramset) =>
             address === RECEIVER ? values : demoGet(interfaceName, address, paramset),
@@ -1276,10 +1329,8 @@ describe('an HmIP toggle link with the real profile data (B-77)', () => {
             expect(stores.links.of('HmIP-RF').length).toBeGreaterThan(0);
         });
         await fireEvent.dblClick(document.querySelector(`[data-row-id="${SENDER}->${RECEIVER}"]`)!);
-        return waitFor(() => {
-            const select = screen.getByTestId<HTMLSelectElement>('link-profile');
-            expect(select.value).not.toBe('');
-            return select;
+        await waitFor(() => {
+            expect(profileIds().length).toBeGreaterThan(0);
         });
     }
 
@@ -1300,16 +1351,14 @@ describe('an HmIP toggle link with the real profile data (B-77)', () => {
     });
 
     it('selects "switch on / off", its times "permanent", and saving it unchanged writes nothing', async () => {
-        const select = await openLink(links.toggle);
+        await openLink(links.toggle);
         await waitFor(() => {
-            expect(select.value).toBe('3');
+            expect(profileValue()).toBe('3');
         });
-        expect(select.selectedOptions[0]?.textContent).toContain('ein / aus');
-        const onTime = await waitFor(() => screen.getByTestId<HTMLSelectElement>('easy-time-select-SHORT_ON'));
-        expect(onTime.selectedOptions[0]?.textContent).toBe('dauerhaft');
-        expect(
-            screen.getByTestId<HTMLSelectElement>('easy-time-select-SHORT_OFF').selectedOptions[0]?.textContent,
-        ).toBe('dauerhaft');
+        expect(checkedProfileLabel()).toContain('ein / aus');
+        const onTime = await waitFor(() => easySelect('time:SHORT_ON'));
+        expect(selectedText(onTime)).toBe('dauerhaft');
+        expect(selectedText(easySelect('time:SHORT_OFF'))).toBe('dauerhaft');
 
         const before = transport.countOf('paramset.putLink');
         await fireEvent.click(screen.getByTestId('link-preview'));
@@ -1321,9 +1370,9 @@ describe('an HmIP toggle link with the real profile data (B-77)', () => {
     });
 
     it('still selects "switch on" for a switch-on link', async () => {
-        const select = await openLink(links.on);
+        await openLink(links.on);
         await waitFor(() => {
-            expect(select.value).toBe('1');
+            expect(profileValue()).toBe('1');
         });
         // task 108: one load per open (the description cache the load fills started a second one)
         expect(transport.countOf('links.info.get')).toBe(1);
@@ -1369,7 +1418,7 @@ describe('a wired blind actuator linked to a wired input, as a CCU made it (task
         return engine.applyProfile(profile, {}, blindLink, {keepCurrent: false}).values;
     }
 
-    async function openLink(values: Record<string, number | string | boolean>): Promise<HTMLSelectElement> {
+    async function openLink(values: Record<string, number | string | boolean>): Promise<void> {
         transport.respond('paramset.get', (_interfaceName, address, paramset) => {
             if (address === RECEIVER && paramset === SENDER) return values;
             if (address === SENDER && paramset === 'MASTER') return {CHANNEL_OPERATION_MODE: 1};
@@ -1380,10 +1429,8 @@ describe('a wired blind actuator linked to a wired input, as a CCU made it (task
             expect(stores.links.of('HmIP-RF').length).toBe(1);
         });
         await fireEvent.dblClick(document.querySelector(`[data-row-id="${SENDER}->${RECEIVER}"]`)!);
-        return waitFor(() => {
-            const select = screen.getByTestId<HTMLSelectElement>('link-profile');
-            expect(select.options.length).toBeGreaterThan(1);
-            return select;
+        await waitFor(() => {
+            expect(profileIds().length).toBeGreaterThan(1);
         });
     }
 
@@ -1429,21 +1476,22 @@ describe('a wired blind actuator linked to a wired input, as a CCU made it (task
     });
 
     it('offers the shutter profiles of a key input and selects the one the CCU wrote', async () => {
-        const select = await openLink(written('OpenClose_UpDown'));
+        await openLink(written('OpenClose_UpDown'));
         await waitFor(() => {
-            expect(select.value).toBe('3');
+            expect(profileValue()).toBe('3');
         });
-        expect([...select.options].map((option) => option.value)).toEqual(['0', '1', '2', '3', '4', '5']);
-        expect(select.selectedOptions[0]?.textContent).toBe('auf / zu & hoch / herunter');
+        // the expert profile (0) is the view's checkbox, not a card
+        expect(profileIds()).toEqual(['1', '2', '3', '4', '5']);
+        expect(checkedProfileLabel()).toBe('auf / zu & hoch / herunter');
         // one load: the reads of the profile rules do not start the dialog's load again
         expect(transport.countOf('links.info.get')).toBe(1);
         expect(channelModeAsked).toEqual([RECEIVER]);
     });
 
     it('selects "move to position" for such a link too', async () => {
-        const select = await openLink(written('TargetPosition'));
+        await openLink(written('TargetPosition'));
         await waitFor(() => {
-            expect(select.value).toBe('4');
+            expect(profileValue()).toBe('4');
         });
     });
 });
@@ -1896,8 +1944,7 @@ describe('a wired dimmer linked to its own input (B-101)', () => {
         await openLink();
         const hmw = (JSON.parse(hmwDimmerProfilesRaw) as ReceiverProfiles).senders['KEY_1']!;
         await waitFor(() => {
-            const select = screen.getByTestId<HTMLSelectElement>('link-profile');
-            expect([...select.options].map((option) => option.value)).toEqual(hmw.map((entry) => String(entry.id)));
+            expect(profileIds()).toEqual(hmw.filter((entry) => entry.id !== 0).map((entry) => String(entry.id)));
         });
         expect(files).not.toContain('data/profiles/DIMMER.json');
     });
@@ -1907,7 +1954,10 @@ describe('a wired dimmer linked to its own input (B-101)', () => {
         await openLink();
         // the load has finished and the receiver's rows are raw: no profile list, no easy form
         await waitFor(() => {
-            expect(screen.getByTestId<HTMLSelectElement>('link-profile').options.length).toBe(0);
+            expect(screen.getByTestId('link-receiver-params').textContent).not.toBe('');
+        });
+        await waitFor(() => {
+            expect(profileIds()).toEqual([]);
         });
         expect(screen.queryByTestId('link-easy-form')).toBeNull();
         expect(screen.getByTestId<HTMLInputElement>('link-expert').checked).toBe(true);

@@ -150,33 +150,61 @@ describe('the homebrew devices in the paramset dialog (tasks 127, 128)', () => {
         expect(screen.getByTestId('param-HB_HEADERLINE').className).not.toContain('hmm-param-changed');
     });
 
+    /**
+     * Task 135: the signal modes are homematic-device-config's `SignalModeEditor` now, in the expert layout (the
+     * parameter id before the composed value). Its controls by the end of their id, the time fields by their label.
+     */
+    async function signalEditor(): Promise<HTMLElement> {
+        return waitFor(() => {
+            const found = document.querySelector<HTMLElement>('[data-editor="signal-mode"]');
+            if (found === null) throw new Error('no signal-mode editor');
+            return found;
+        });
+    }
+    function control(editor: HTMLElement, name: string): HTMLElement {
+        const found = editor.querySelector<HTMLElement>(`[id$="-${name}"]`);
+        if (found === null) throw new Error(`no ${name}`);
+        return found;
+    }
+    function timePart(editor: HTMLElement, part: 'hours' | 'minutes' | 'seconds'): HTMLInputElement {
+        return editor.querySelector<HTMLInputElement>(`input[aria-label$=" ${part}"]`)!;
+    }
+    function composed(editor: HTMLElement): string {
+        return editor.querySelector('.hdc-signal-value')?.textContent ?? '';
+    }
+    function send(editor: HTMLElement): HTMLButtonElement {
+        return editor.querySelector<HTMLButtonElement>('.hdc-signal-result button')!;
+    }
+
     it('composes and sends the MP3 mode of the chime channel', async () => {
         await open(`${MP3}:2`, 'VALUES');
-        const editor = await screen.findByTestId('editor-signal-mode');
+        const editor = await signalEditor();
         expect(editor.getAttribute('data-mode')).toBe('hb-mp3');
-        expect(screen.getByTestId('signal-value').textContent).toBe('SUBMIT = 1,1,108000,1');
+        expect(composed(editor)).toBe('SUBMIT = 1,1,108000,1');
         // the SUBMIT row shows the composed default before any field is touched
-        expect(within(screen.getByTestId('param-SUBMIT')).getByRole<HTMLInputElement>('textbox').value).toBe(
-            '1,1,108000,1',
-        );
+        await waitFor(() => {
+            expect(within(screen.getByTestId('param-SUBMIT')).getByRole<HTMLInputElement>('textbox').value).toBe(
+                '1,1,108000,1',
+            );
+        });
 
-        await fireEvent.change(screen.getByTestId('signal-volume'), {target: {value: '8'}});
-        await fireEvent.input(screen.getByTestId('signal-repetitions'), {target: {value: '2'}});
-        await fireEvent.input(screen.getByTestId('signal-files'), {target: {value: '3, 12'}});
-        expect(screen.getByTestId('signal-value').textContent).toBe('SUBMIT = 0.8,2,108000,3,12');
+        await fireEvent.change(control(editor, 'volume'), {target: {value: '8'}});
+        await fireEvent.input(control(editor, 'repetitions'), {target: {value: '2'}});
+        await fireEvent.input(control(editor, 'files'), {target: {value: '3, 12'}});
+        expect(composed(editor)).toBe('SUBMIT = 0.8,2,108000,3,12');
         // the duration fields keep their place, disabled while the file's length plays
-        expect(screen.getByTestId<HTMLInputElement>('signal-hours').disabled).toBe(true);
+        expect(timePart(editor, 'hours').disabled).toBe(true);
 
-        await fireEvent.change(screen.getByTestId('signal-playing-time'), {target: {value: 'set'}});
-        await fireEvent.input(screen.getByTestId('signal-minutes'), {target: {value: '1'}});
-        await fireEvent.input(screen.getByTestId('signal-seconds'), {target: {value: '30'}});
-        expect(screen.getByTestId('signal-value').textContent).toBe('SUBMIT = 0.8,2,90,3,12');
+        await fireEvent.change(control(editor, 'playing-time'), {target: {value: 'set'}});
+        await fireEvent.input(timePart(editor, 'minutes'), {target: {value: '1'}});
+        await fireEvent.input(timePart(editor, 'seconds'), {target: {value: '30'}});
+        expect(composed(editor)).toBe('SUBMIT = 0.8,2,90,3,12');
         // the SUBMIT row shows what the form composed
         expect(within(screen.getByTestId('param-SUBMIT')).getByRole<HTMLInputElement>('textbox').value).toBe(
             '0.8,2,90,3,12',
         );
 
-        await fireEvent.click(screen.getByTestId('signal-send'));
+        await fireEvent.click(send(editor));
         await waitFor(() => {
             expect(transport.lastCall('value.set')).toEqual(['BidCos-RF', `${MP3}:2`, 'SUBMIT', '0.8,2,90,3,12']);
         });
@@ -184,13 +212,13 @@ describe('the homebrew devices in the paramset dialog (tasks 127, 128)', () => {
 
     it('sends the composed default when nothing was changed', async () => {
         await open(`${MP3}:1`, 'VALUES');
-        await screen.findByTestId('editor-signal-mode');
+        const editor = await signalEditor();
         await waitFor(() => {
             expect(within(screen.getByTestId('param-SUBMIT')).getByRole<HTMLInputElement>('textbox').value).toBe(
                 '0,128,30,60,0',
             );
         });
-        await fireEvent.click(screen.getByTestId('signal-send'));
+        await fireEvent.click(send(editor));
         await waitFor(() => {
             expect(transport.lastCall('value.set')).toEqual(['BidCos-RF', `${MP3}:1`, 'SUBMIT', '0,128,30,60,0']);
         });
@@ -198,38 +226,40 @@ describe('the homebrew devices in the paramset dialog (tasks 127, 128)', () => {
 
     it('refuses a file list that is none, without sending', async () => {
         await open(`${MP3}:2`, 'VALUES');
-        await screen.findByTestId('editor-signal-mode');
-        await fireEvent.input(screen.getByTestId('signal-files'), {target: {value: '0, 300'}});
-        expect(screen.getByTestId('signal-files-hint').className).toContain('hmm-signal-problem');
-        expect(screen.getByTestId<HTMLButtonElement>('signal-send').disabled).toBe(true);
+        const editor = await signalEditor();
+        await fireEvent.input(control(editor, 'files'), {target: {value: '0, 300'}});
+        expect(editor.querySelector('.hdc-signal-problem')).not.toBeNull();
+        expect(send(editor).disabled).toBe(true);
     });
 
     it('composes the LED of the MP3-LED and of the RC-6 with their colour', async () => {
         await open(`${MP3}:1`, 'VALUES');
-        expect((await screen.findByTestId('editor-signal-mode')).getAttribute('data-mode')).toBe('hb-led');
-        expect(screen.getByTestId('signal-value').textContent).toBe('SUBMIT = 0,128,30,60,0');
-        await fireEvent.change(screen.getByTestId('signal-color'), {target: {value: '41'}});
-        await fireEvent.input(screen.getByTestId('signal-brightness'), {target: {value: '400'}});
-        await fireEvent.input(screen.getByTestId('signal-hours'), {target: {value: '1'}});
-        expect(screen.getByTestId('signal-value').textContent).toBe('SUBMIT = 0,255,3630,60,41');
+        const editor = await signalEditor();
+        expect(editor.getAttribute('data-mode')).toBe('hb-led');
+        expect(composed(editor)).toBe('SUBMIT = 0,128,30,60,0');
+        await fireEvent.change(control(editor, 'color'), {target: {value: '41'}});
+        await fireEvent.input(control(editor, 'brightness'), {target: {value: '400'}});
+        await fireEvent.input(timePart(editor, 'hours'), {target: {value: '1'}});
+        expect(composed(editor)).toBe('SUBMIT = 0,255,3630,60,41');
     });
 
     it('offers the RC-6 form on its LED channels only', async () => {
         await open(`${RC6}:2`, 'VALUES');
-        expect((await screen.findByTestId('editor-signal-mode')).getAttribute('data-mode')).toBe('hb-rc6-led');
-        expect(screen.getByTestId('signal-value').textContent).toBe('SUBMIT = 0,128,0,0,0');
+        const editor = await signalEditor();
+        expect(editor.getAttribute('data-mode')).toBe('hb-rc6-led');
+        expect(composed(editor)).toBe('SUBMIT = 0,128,0,0,0');
     });
 
     it('offers no form on the KEY channels of the RC-6', async () => {
         await open(`${RC6}:1`, 'VALUES');
         await screen.findByTestId('param-PRESS_SHORT');
-        expect(screen.queryByTestId('editor-signal-mode')).toBeNull();
+        expect(document.querySelector('[data-editor="signal-mode"]')).toBeNull();
     });
 
     it("offers no form on the stock HM-OU-CFM-Pl's same channel type, whose layout is another", async () => {
         await open(`${CFM}:1`, 'VALUES');
         await screen.findByTestId('param-SUBMIT');
-        expect(screen.queryByTestId('editor-signal-mode')).toBeNull();
+        expect(document.querySelector('[data-editor="signal-mode"]')).toBeNull();
     });
 
     it('draws the generic picture of the class where a type has no picture (task 127)', async () => {

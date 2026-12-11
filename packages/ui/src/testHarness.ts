@@ -1,4 +1,4 @@
-import {render, waitFor} from '@testing-library/svelte';
+import {fireEvent, render, screen, waitFor} from '@testing-library/svelte';
 import {expect} from 'vitest';
 
 import App from './App.svelte';
@@ -141,4 +141,25 @@ export async function mountApp(options: MountOptions = {}): Promise<MountedApp> 
  */
 export function expandRowName(): string {
     return createI18n(resolveLanguage(document.documentElement.lang)).t('Expand row');
+}
+
+/**
+ * Task 135: a MASTER paramset opens in homematic-device-config's simple view. A test of the raw rows (the
+ * `param-<NAME>` rows, their special values, ranges and defaults) ticks the expert view first - once the dialog has
+ * loaded, since a load resets it.
+ */
+export async function expertView(): Promise<void> {
+    await screen.findByTestId('paramset-easy-form', {}, {timeout: 5000});
+    const box = screen.getByTestId<HTMLInputElement>('paramset-expert');
+    if (!box.checked) await fireEvent.click(box);
+    await waitFor(() => {
+        expect(document.querySelectorAll('[data-testid^="param-"]').length).toBeGreaterThan(0);
+    });
+}
+
+/** Task 135: a field of homematic-device-config's form, by the id of its simple view (`param:LOGGING`, `time:...`). */
+export function simpleField(id: string, root: ParentNode = document): HTMLElement {
+    const found = root.querySelector<HTMLElement>(`[data-field="${id}"]`);
+    if (found === null) throw new Error(`no field ${id}`);
+    return found;
 }

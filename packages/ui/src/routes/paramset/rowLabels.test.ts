@@ -10,7 +10,7 @@ import {
     HMIPW_DRS8_SWITCH_MASTER,
 } from '../../../test/fixtures/deviceDescriptions.js';
 import {MockTransport} from '../../lib/transport/MockTransport.js';
-import {mountApp} from '../../testHarness.js';
+import {expertView, mountApp} from '../../testHarness.js';
 
 /**
  * B-106 (#172): a row of the paramset dialog is a title over a small second line with the raw name. Where nobody
@@ -47,6 +47,8 @@ describe('the rows of the paramset dialog', () => {
             transport.respond('paramset.get', () => ({}));
             await mountApp({transport, hash: '#/BidCos-RF/devices'});
             await fireEvent.click(screen.getByTestId('paramset-MEQ0123456-MASTER'));
+            // the raw rows: their label and id
+            await expertView();
             await waitFor(() => {
                 expect(doubled().labels).toBeGreaterThan(0);
             });

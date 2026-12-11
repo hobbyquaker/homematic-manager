@@ -63,6 +63,15 @@ describe('the automatic calibration of a blind channel', () => {
         vi.useRealTimers();
     });
 
+    /** Task 135: a field of homematic-device-config's blind calibration block, by its parameter. */
+    function blindInput(param: string): HTMLInputElement {
+        const found = document.querySelector<HTMLInputElement>(
+            `[data-editor="blind-calibration"] [data-param="${param}"] input`,
+        );
+        if (found === null) throw new Error(`no blind field ${param}`);
+        return found;
+    }
+
     async function open(
         description: ParamsetDescription = HMIP_BLIND_TRANSMITTER_MASTER,
         values: ParamsetDescription = VALUES,
@@ -73,7 +82,7 @@ describe('the automatic calibration of a blind channel', () => {
         await mountApp({transport, hash: '#/BidCos-RF/devices'});
         await fireEvent.click(screen.getByTestId('paramset-MEQ0123456-MASTER'));
         await waitFor(() => {
-            expect(screen.getByTestId('editor-blind-calibration')).toBeTruthy();
+            expect(document.querySelector('[data-editor="blind-calibration"]')).toBeTruthy();
         });
     }
 
@@ -130,7 +139,7 @@ describe('the automatic calibration of a blind channel', () => {
     it('shows the row but waits for the write when the flag was only just ticked', async () => {
         device.master = {...master, ENDPOSITION_AUTO_DETECT: false};
         await open();
-        await fireEvent.click(screen.getByTestId('blind-ENDPOSITION_AUTO_DETECT-value'));
+        await fireEvent.click(blindInput('ENDPOSITION_AUTO_DETECT'));
         await waitFor(() => {
             expect(screen.getByTestId('blind-auto-calibration-start')).toBeTruthy();
         });
@@ -180,14 +189,10 @@ describe('the automatic calibration of a blind channel', () => {
             expect(screen.getByTestId('blind-auto-calibration').getAttribute('data-state')).toBe('success');
         });
         await waitFor(() => {
-            expect(screen.getByTestId<HTMLInputElement>('blind-REFERENCE_RUNNING_TIME_TOP_BOTTOM-seconds').value).toBe(
-                '42',
-            );
+            expect(blindInput('REFERENCE_RUNNING_TIME_TOP_BOTTOM').value).toBe('42');
         });
         expect(transport.countOf('paramset.get')).toBe(reads + 1);
-        expect(screen.getByTestId<HTMLInputElement>('blind-REFERENCE_RUNNING_TIME_BOTTOM_TOP-seconds').value).toBe(
-            '44',
-        );
+        expect(blindInput('REFERENCE_RUNNING_TIME_BOTTOM_TOP').value).toBe('44');
         expect(screen.getByTestId('blind-auto-calibration-start')).toBeTruthy();
         expect(writes).toEqual(['SELF_CALIBRATION "START"']);
     });
@@ -209,9 +214,7 @@ describe('the automatic calibration of a blind channel', () => {
         });
         expect(screen.getByTestId('blind-auto-calibration-status').textContent).toContain('Warte, bis das Gerät');
         expect(screen.getByTestId<HTMLButtonElement>('blind-auto-calibration-start').disabled).toBe(true);
-        expect(screen.getByTestId<HTMLInputElement>('blind-REFERENCE_RUNNING_TIME_TOP_BOTTOM-seconds').value).toBe(
-            '90',
-        );
+        expect(blindInput('REFERENCE_RUNNING_TIME_TOP_BOTTOM').value).toBe('90');
 
         // a few seconds later hmipserver has them
         await vi.advanceTimersByTimeAsync(2000);
@@ -224,12 +227,8 @@ describe('the automatic calibration of a blind channel', () => {
         await waitFor(() => {
             expect(screen.getByTestId('blind-auto-calibration').getAttribute('data-state')).toBe('success');
         });
-        expect(screen.getByTestId<HTMLInputElement>('blind-REFERENCE_RUNNING_TIME_TOP_BOTTOM-seconds').value).toBe(
-            '58',
-        );
-        expect(screen.getByTestId<HTMLInputElement>('blind-REFERENCE_RUNNING_TIME_BOTTOM_TOP-seconds').value).toBe(
-            '61',
-        );
+        expect(blindInput('REFERENCE_RUNNING_TIME_TOP_BOTTOM').value).toBe('58');
+        expect(blindInput('REFERENCE_RUNNING_TIME_BOTTOM_TOP').value).toBe('61');
         expect(screen.getByTestId('blind-auto-calibration-status').textContent).toContain(
             'gemessenen Fahrzeiten wurden',
         );
@@ -295,9 +294,7 @@ describe('the automatic calibration of a blind channel', () => {
             expect(screen.getByTestId('blind-auto-calibration').getAttribute('data-state')).toBe('success');
         });
         expect(transport.countOf('paramset.get')).toBe(reads + 1);
-        expect(screen.getByTestId<HTMLInputElement>('blind-REFERENCE_RUNNING_TIME_TOP_BOTTOM-seconds').value).toBe(
-            '57',
-        );
+        expect(blindInput('REFERENCE_RUNNING_TIME_TOP_BOTTOM').value).toBe('57');
     });
 
     it('sends START, STOP, START when an earlier run left the result true', async () => {
@@ -365,9 +362,7 @@ describe('the automatic calibration of a blind channel', () => {
             expect(screen.getByTestId('blind-auto-calibration').getAttribute('data-state')).toBe('success');
         });
         await waitFor(() => {
-            expect(screen.getByTestId<HTMLInputElement>('blind-REFERENCE_RUNNING_TIME_TOP_BOTTOM-seconds').value).toBe(
-                '42',
-            );
+            expect(blindInput('REFERENCE_RUNNING_TIME_TOP_BOTTOM').value).toBe('42');
         });
         expect(document.body.textContent).not.toContain('Unknown Parameter');
     });

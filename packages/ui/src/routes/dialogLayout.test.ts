@@ -24,7 +24,7 @@ import Dialog from 'occulite-ui/components/Dialog';
 import {DEFAULT_LIMITS, VIEWPORT_MARGIN, forgetDialogGeometry, recallPanelHeight} from 'occulite-ui';
 import type {Stores} from '../lib/stores/Stores.svelte.js';
 import {MockTransport} from '../lib/transport/MockTransport.js';
-import {expandRowName, mountApp} from '../testHarness.js';
+import {expandRowName, expertView, mountApp} from '../testHarness.js';
 
 const hasLayout = document.body.getBoundingClientRect().width > 0;
 
@@ -109,11 +109,27 @@ async function openParamset(): Promise<HTMLElement> {
     const parent = document.querySelector<HTMLElement>(`[data-row-id="${SWITCH}"]`)!;
     await fireEvent.click(within(parent).getByRole('button', {name: expandRowName()}));
     await fireEvent.click(screen.getByTestId(`paramset-${SWITCH_CHANNEL}-MASTER`));
+    // the raw rows of the expert view: the most there is to lay out (task 135: the simple view opens first)
+    await expertView();
+    return screen.getByTestId('paramset-dialog');
+}
+
+/** Task 135: the paramset dialog as it opens, in homematic-device-config's simple view. */
+async function openSimpleParamset(): Promise<HTMLElement> {
+    await mountApp({transport: new MockTransport({demo: true}), hash: '#/BidCos-RF/devices'});
+    const parent = document.querySelector<HTMLElement>(`[data-row-id="${SWITCH}"]`)!;
+    await fireEvent.click(within(parent).getByRole('button', {name: expandRowName()}));
+    await fireEvent.click(screen.getByTestId(`paramset-${SWITCH_CHANNEL}-MASTER`));
     return waitFor(() => {
         const dialog = screen.getByTestId('paramset-dialog');
-        expect(dialog.querySelector('[data-testid^="param-"]')).not.toBeNull();
+        expect(dialog.querySelector('[data-field]')).not.toBeNull();
         return dialog;
     });
+}
+
+/** Task 135: a profile card of the link dialog's picker. */
+function profileCard(id: number): HTMLElement {
+    return screen.getByTestId('link-profile').querySelector<HTMLElement>(`[data-profile="${String(id)}"]`)!;
 }
 
 async function openLinkParamset(): Promise<HTMLElement> {
@@ -220,22 +236,25 @@ describe.skipIf(!hasLayout)('dialogs at 1280x800', () => {
         expectNoOverflow(dialog);
     });
 
-    /**
-     * The easy-mode description belongs *underneath* the profile selector, not beside it - it sat
-     * at the end of one long flex row, which is also what pushed the template buttons out of the
-     * dialog.
-     */
-    it('puts the easy-mode description under the profile selector', async () => {
-        const dialog = await openLinkParamset();
-        await fireEvent.click(screen.getByTestId('link-expert'));
-        await fireEvent.click(screen.getByTestId('link-expert'));
-        await fireEvent.change(screen.getByTestId('link-profile'), {target: {value: '2'}});
+    it('the paramset editor fits in the simple view', async () => {
+        const dialog = await openSimpleParamset();
+        expectNoOverflow(dialog);
+    });
 
-        const description = await waitFor(() => screen.getByTestId('link-profile-description'));
-        const selector = screen.getByTestId('link-profile').getBoundingClientRect();
-        const text = description.getBoundingClientRect();
-        expect(text.top).toBeGreaterThanOrEqual(selector.bottom - 1);
-        expect(Math.round(text.left)).toBeLessThanOrEqual(Math.round(selector.left));
+    /**
+     * Task 135: the profiles are cards, each with its description, under the line with the link's summary - and the
+     * template controls stay inside the dialog below them.
+     */
+    it('puts the profile cards under the summary, the descriptions in the cards', async () => {
+        const dialog = await openLinkParamset();
+        await fireEvent.click(profileCard(2));
+        await waitFor(() => expect(profileCard(2).getAttribute('aria-checked')).toBe('true'));
+
+        const summary = screen.getByTestId('link-summary').getBoundingClientRect();
+        const cards = screen.getByTestId('link-profile').getBoundingClientRect();
+        expect(cards.top).toBeGreaterThanOrEqual(summary.bottom - 1);
+        expect(profileCard(2).querySelector('.hdc-card-text')).not.toBeNull();
+        expectInside(screen.getByTestId('link-template-delete'), dialog);
         expectNoOverflow(dialog);
     });
 
@@ -243,7 +262,7 @@ describe.skipIf(!hasLayout)('dialogs at 1280x800', () => {
         const dialog = await openLinkParamset();
         const before = box(dialog);
 
-        await fireEvent.change(screen.getByTestId('link-profile'), {target: {value: '2'}});
+        await fireEvent.click(profileCard(2));
         await waitFor(() => {
             expect(screen.getByTestId('link-receiver-params')).toBeTruthy();
         });

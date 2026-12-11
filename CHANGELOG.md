@@ -8,6 +8,8 @@ Versions before 3.0 are in the [releases](https://github.com/hobbyquaker/homemat
 
 ## [Unreleased]
 
+## [3.11.0] — 2026-12-11
+
 ### Added
 
 - **Hide chosen devices on the Events page.** Every event row has a button that hides its device, with all its
@@ -2131,6 +2133,7 @@ XML-RPC on `/RPC3` of port 2121, so a user-defined interface reaches it, but no 
 available to verify that against]; and the extended set of device-specific editors (universal light
 effects, RGBW/dual-white, alarm panel, the ESI energy meter, door locks).
 
+[3.11.0]: https://github.com/hobbyquaker/homematic-manager/compare/v3.10.1...v3.11.0
 [3.10.1]: https://github.com/hobbyquaker/homematic-manager/compare/v3.10.0...v3.10.1
 [3.10.0]: https://github.com/hobbyquaker/homematic-manager/compare/v3.9.1...v3.10.0
 [3.9.1]: https://github.com/hobbyquaker/homematic-manager/compare/v3.9.0...v3.9.1

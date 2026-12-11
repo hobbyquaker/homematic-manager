@@ -95,6 +95,11 @@
     let showCovered = $state(false);
     /** Task 63 (D-55): every parameter raw instead of the CCU's form. */
     let expertView = $state(false);
+    /**
+     * Task 135 (decided 2026-12-11): set when a paramset has been read, cleared at the first simple view that follows
+     * it - the moment the dialog decides once whether it opens in the expert view.
+     */
+    let openingView = $state(false);
     let previewOpen = $state(false);
     let preview = $state<WritePreview | undefined>(undefined);
     let results = $state<WriteResult[]>([]);
@@ -287,6 +292,28 @@
             ),
         })),
     );
+    /**
+     * Decided 2026-12-11: a channel whose simple view is empty but which has parameters opens straight in the expert
+     * view - "Keine Parameter einstellbar" is only for a channel that has none at all. Decided once, when the dialog
+     * opens: the user may go back to the simple view, and a value changed later does not switch the view under them.
+     * Anything else the simple view draws (a device editor, a display's text rows) keeps it. The internal key does
+     * not: it is a button of its own, offered in the expert view too where the simple view is empty.
+     */
+    $effect(() => {
+        if (!openingView || !simpleView) {
+            return;
+        }
+        openingView = false;
+        if (
+            simpleView.empty !== undefined &&
+            description !== undefined &&
+            Object.keys(description).length > 0 &&
+            shownEditors.length === 0 &&
+            textFields.length === 0
+        ) {
+            expertView = true;
+        }
+    });
     /** Task 110: the power meter's thresholds in watts in the simple view too. */
     const easyForm = $derived(description ? withPowerScale(easyGroups, description, merged(), deviceType) : undefined);
     $effect(() => {
@@ -482,6 +509,10 @@
                 targets = [];
                 writeAll = false;
                 expertView = false;
+                // a simple view still on its way belongs to what was open before
+                simpleToken += 1;
+                simpleView = undefined;
+                openingView = true;
             },
         );
     });
@@ -832,8 +863,9 @@
                     <span>{t('Show the raw parameters as well')}</span>
                 </label>
             {/if}
-            {#if view?.internalKey && !expertView}
-                <!-- Task 64: the channel's own button, as the WebUI shows it - a link profile of the channel with itself -->
+            {#if view?.internalKey && (!expertView || simpleView?.empty !== undefined)}
+                <!-- Task 64: the channel's own button, as the WebUI shows it - a link profile of the channel with itself;
+                     in the expert view too where the simple view is empty, as such a channel opens there -->
                 <button
                     type="button"
                     class="hmm-button"

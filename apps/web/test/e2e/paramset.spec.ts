@@ -4,7 +4,8 @@
  * reaches the interface process: the simulator's write log is the assertion.
  */
 
-import {BIDCOS_SWITCH, HMIP_BUTTON, HMIP_DIMMER, expect, simulatorReady, test} from './fixtures.js';
+import {startForTest} from 'homematic-manager';
+import {BIDCOS_SWITCH, HMIP_BUTTON, HMIP_DIMMER, SIMULATOR_FIXTURE, expect, simulatorReady, test} from './fixtures.js';
 
 test.beforeAll(async () => {
     test.skip(!(await simulatorReady()), 'hm-simulator is not installed');
@@ -75,6 +76,39 @@ test('the PARAMSETS buttons follow what each row lists and the interface describ
     await page.getByTestId(`paramset-${HMIP_DIMMER}-SERVICE`).click();
     await expect(page.getByTestId('paramset-dialog')).toHaveAttribute('open', '');
     await expect(page.getByTestId('param-APPLICATION_VERSION')).toBeVisible();
+});
+
+/**
+ * Task 135, decided 2026-12-11: a channel whose simple view would be empty opens straight in the expert view, with
+ * every parameter; "Keine Parameter einstellbar" is left for a channel without any. HM-LC-Sw1-Pl's switch channel
+ * on firmware 1.9 describes AES_ACTIVE alone (hm-simulator's devices fixture): no CCU form, no word in the string
+ * table. The simple view stays one click away (a channel with a form opens in it, as the task 67 tests below show).
+ */
+test('a channel with an empty simple view opens in the expert view', async ({page}) => {
+    const fixture = structuredClone(SIMULATOR_FIXTURE) as {paramsetDescriptions: Record<string, unknown>};
+    fixture.paramsetDescriptions['BidCos-RF/HM-LC-Sw1-Pl/2.8/1/SWITCH/MASTER'] = {
+        AES_ACTIVE: {DEFAULT: false, FLAGS: 3, ID: 'AES_ACTIVE', MAX: true, MIN: false, OPERATIONS: 3, TYPE: 'BOOL'},
+    };
+    const host = await startForTest({simulator: true, simulatorOptions: fixture, connection: {rega: true}});
+    try {
+        await page.goto(`${host.url}#/BidCos-RF/devices`);
+        await page.locator(`[data-row-id="${BIDCOS_SWITCH}"]`).getByRole('button', {name: 'Expand row'}).click();
+        await page.getByTestId(`paramset-${BIDCOS_SWITCH}:1-MASTER`).click();
+
+        await expect(page.getByTestId('paramset-dialog')).toHaveAttribute('open', '');
+        await expect(page.getByTestId('paramset-expert')).toBeChecked();
+        await expect(page.getByTestId('paramset-easy-form')).toHaveCount(0);
+        await expect(page.getByTestId('param-AES_ACTIVE')).toBeVisible();
+
+        // the user may still look at the simple view; it says there is nothing to set there
+        await page.getByTestId('paramset-expert').uncheck();
+        const form = page.getByTestId('paramset-easy-form');
+        await expect(form).toHaveAttribute('data-source', 'none');
+        await expect(form).toContainText(/No parameter to set|Keine Parameter einstellbar/);
+        await expect(page.getByTestId('param-AES_ACTIVE')).toHaveCount(0);
+    } finally {
+        await host.close();
+    }
 });
 
 test('nothing changed means nothing is written', async ({page, host, sim}) => {

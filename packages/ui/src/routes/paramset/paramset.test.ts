@@ -914,6 +914,8 @@ describe('the CCU MASTER form (task 63, D-55)', () => {
         },
     };
     let transport: MockTransport;
+    /** What the interface describes for the channel's MASTER; a test may replace it before it opens the dialog. */
+    let channelDescription: ParamsetDescription = description;
 
     async function openButton(): Promise<void> {
         await mountApp({transport, hash: '#/HmIP-RF/devices'});
@@ -931,6 +933,7 @@ describe('the CCU MASTER form (task 63, D-55)', () => {
 
     beforeEach(() => {
         transport = new MockTransport({demo: true});
+        channelDescription = description;
         const demoFile = transport.handlerFor('data.file');
         transport.respond('data.file', (path) => {
             if (path === 'data/master-metadata.json') return {...(demoFile(path) as object), ...masterMetadata};
@@ -951,7 +954,7 @@ describe('the CCU MASTER form (task 63, D-55)', () => {
         const demoDescription = transport.handlerFor('paramset.description');
         transport.respond('paramset.description', (interfaceName, address, paramset) =>
             address === CHANNEL && paramset === 'MASTER'
-                ? description
+                ? channelDescription
                 : demoDescription(interfaceName, address, paramset),
         );
         const demoGet = transport.handlerFor('paramset.get');
@@ -1054,6 +1057,25 @@ describe('the CCU MASTER form (task 63, D-55)', () => {
         await expertView();
         expect(screen.getByTestId('param-LOGGING')).toBeTruthy();
     });
+
+    // task 135, decided 2026-12-11: a channel whose simple view is empty but which has parameters opens straight in
+    // the expert view; "Keine Parameter einstellbar" is only for a channel with none at all
+    it('opens in the expert view where the simple view is empty but the channel has parameters', async () => {
+        channelDescription = {UNLABELLED_THING: {TYPE: 'INTEGER', OPERATIONS: 3, MIN: 0, MAX: 9, DEFAULT: 1}};
+        await openButton();
+        await waitFor(() => expect(screen.getByTestId('param-UNLABELLED_THING')).toBeTruthy());
+        const expert = screen.getByTestId<HTMLInputElement>('paramset-expert');
+        expect(expert.checked).toBe(true);
+        expect(screen.queryByTestId('paramset-easy-form')).toBeNull();
+        // the choice is the user's afterwards: back in the simple view, it says why it is empty
+        await fireEvent.click(expert);
+        const form = await screen.findByTestId('paramset-easy-form');
+        await waitFor(() => expect(form.getAttribute('data-source')).toBe('none'));
+        // the WebUI's "Keine Parameter einstellbar" (the demo's string table has no word for it, so its key)
+        expect(form.textContent).toContain('NoParamsToSet');
+        expect(form.querySelector('[data-field]')).toBeNull();
+        expect(screen.queryByTestId('param-UNLABELLED_THING')).toBeNull();
+    });
 });
 
 /**
@@ -1125,6 +1147,28 @@ describe('the MASTER form by paramset id (task 64)', () => {
         expect(screen.queryByTestId('paramset-internal-key')).toBeNull();
         // the channel type's view: the labelled parameters of the description, LOGGING among them
         expect(form.querySelector('[data-field="param:LOGGING"]')).toBeTruthy();
+    });
+
+    // task 135: HM-LC-Sw1-Pl's form holds the internal key alone; the channel opens in the expert view, and the
+    // button stays there - it is not a parameter row
+    it('offers the internal key in the expert view a form without parameters opens in', async () => {
+        const demoFile = transport.handlerFor('data.file');
+        transport.respond('data.file', (path) =>
+            path === 'data/master-forms.json'
+                ? {byParamsetId: {switch_ch_master: {controls: [], internalKey: {receiverType: 'SWITCH'}}}}
+                : demoFile(path),
+        );
+        // firmware 1.9 describes AES_ACTIVE alone, and the string table has no word for it
+        const demoDescription = transport.handlerFor('paramset.description');
+        transport.respond('paramset.description', (interfaceName, address, paramset) =>
+            address === CHANNEL && paramset === 'MASTER'
+                ? {AES_ACTIVE: {TYPE: 'BOOL', OPERATIONS: 3, DEFAULT: false}}
+                : demoDescription(interfaceName, address, paramset),
+        );
+        await openSwitch();
+        await waitFor(() => expect(screen.getByTestId<HTMLInputElement>('paramset-expert').checked).toBe(true));
+        expect(await screen.findByTestId('paramset-internal-key')).toBeTruthy();
+        expect(screen.getByTestId('param-AES_ACTIVE')).toBeTruthy();
     });
 });
 

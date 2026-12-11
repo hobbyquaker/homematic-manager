@@ -131,14 +131,15 @@ for (const [language, words] of [
         'de',
         {
             list: ['nach 1min', 'nach 3min', 'nach 5min', 'nach 10min', 'nach 15min', 'nach 1h', 'Inaktiv'],
-            enter: 'Wert eingeben',
+            // the parameter's own special, then homematic-device-config's free entry
+            tail: ['Nicht benutzt', 'Eigener Wert'],
         },
     ],
     [
         'en',
         {
             list: ['after 1min', 'after 3min', 'after 5min', 'after 10min', 'after 15min', 'after 1h', 'Inactive'],
-            enter: 'Enter value',
+            tail: ['Unused', 'Custom value'],
         },
     ],
 ] as const) {
@@ -147,7 +148,7 @@ for (const [language, words] of [
     }) => {
         await openLink(page, language);
         await expect(page.getByTestId('link-easy-form')).toBeVisible();
-        const lock = page.getByTestId('easy-preset-select-SHORT_ON_TIME');
+        const lock = page.getByTestId('link-easy-form').locator('[data-field="param:SHORT_ON_TIME"] select');
         await expect(lock).toBeEnabled();
         await expect
             .poll(() =>
@@ -155,7 +156,7 @@ for (const [language, words] of [
                     [...select.options].map((option) => option.textContent?.trim() ?? ''),
                 ),
             )
-            .toEqual([...words.list, words.enter]);
+            .toEqual([...words.list, ...words.tail]);
         // the profile's 111600 is where it starts: "inactive"
         await expect
             .poll(() => lock.evaluate((select: HTMLSelectElement) => select.selectedOptions[0]?.textContent?.trim()))

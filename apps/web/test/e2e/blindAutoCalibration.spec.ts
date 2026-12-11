@@ -215,7 +215,9 @@ test('a first run: one START after the question, and the measured running time i
     expect(writes).toEqual([`${channel} START`]);
 
     // MASTER was read again: the calibration block shows what the device stored
-    await expect(page.getByTestId('blind-REFERENCE_RUNNING_TIME_TOP_BOTTOM-seconds')).toHaveValue('42');
+    await expect(
+        page.getByTestId('paramset-easy-form').locator('[data-field="time:REFERENCE_RUNNING_TIME_TOP_BOTTOM"] input'),
+    ).toHaveValue('42');
 
     // the expert view is the raw parameters and nothing else
     await page.getByTestId('paramset-expert').check();
@@ -263,7 +265,9 @@ test('#172: the result unknown to hmipserver (-5) - START, STOP, START, no fault
 
     finish(sim, channel, 51);
     await expect(row).toHaveAttribute('data-state', 'success');
-    await expect(page.getByTestId('blind-REFERENCE_RUNNING_TIME_TOP_BOTTOM-seconds')).toHaveValue('51');
+    await expect(
+        page.getByTestId('paramset-easy-form').locator('[data-field="time:REFERENCE_RUNNING_TIME_TOP_BOTTOM"] input'),
+    ).toHaveValue('51');
     await expect(page.getByText(/Unknown Parameter/)).toHaveCount(0);
     expect(writes).toEqual([`${channel} START`, `${channel} STOP`, `${channel} START`]);
 });
@@ -307,7 +311,9 @@ test('#172: the measured times reach hmipserver seconds after the result - the o
     await openMaster(page, BBL);
     const row = page.getByTestId('blind-auto-calibration');
     const rowBox = await row.boundingBox();
-    const seconds = page.getByTestId('blind-REFERENCE_RUNNING_TIME_TOP_BOTTOM-seconds');
+    const seconds = page
+        .getByTestId('paramset-easy-form')
+        .locator('[data-field="time:REFERENCE_RUNNING_TIME_TOP_BOTTOM"] input');
     const before = await seconds.inputValue();
 
     await page.getByTestId('blind-auto-calibration-start').click();
@@ -328,7 +334,8 @@ test('#172: the measured times reach hmipserver seconds after the result - the o
         REFERENCE_RUNNING_TIME_TOP_BOTTOM_UNIT: 0,
         REFERENCE_RUNNING_TIME_TOP_BOTTOM_VALUE: 5878,
     });
-    await expect(seconds).toHaveValue('58.78', {timeout: 10_000});
+    // the form's free field shows a tenth of a second (5878 hundredths: 58.8 s)
+    await expect(seconds).toHaveValue('58.8', {timeout: 10_000});
     await expect(row).toHaveAttribute('data-state', 'success');
     await expect(page.getByTestId('blind-auto-calibration-status')).toHaveText(
         'Calibration finished. The measured running times were read from the device.',
@@ -357,17 +364,17 @@ for (const theme of ['light', 'dark'] as const) {
             }, theme);
             await openMaster(page, BBL);
             await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-            const block = page.getByTestId('editor-blind-calibration');
+            const block = page.getByTestId('paramset-easy-form');
             await expect(block).toBeVisible();
 
-            const top = page.getByTestId('blind-REFERENCE_RUNNING_TIME_TOP_BOTTOM');
-            await expect(top.locator('.hmm-blind-name')).toHaveText('Running time top to bottom');
-            await expect(top.locator('.hmm-blind-id')).toHaveText('REFERENCE_RUNNING_TIME_TOP_BOTTOM');
+            // the CCU's form draws the running times: the words, and the raw name as the second line
+            const top = block.locator('[data-field="time:REFERENCE_RUNNING_TIME_TOP_BOTTOM"] .hdc-label');
+            await expect(top).toHaveText('Running time top to bottom\nREFERENCE_RUNNING_TIME_TOP_BOTTOM');
             await expect(
-                page.getByTestId('blind-REFERENCE_RUNNING_TIME_BOTTOM_TOP').locator('.hmm-blind-name'),
-            ).toHaveText('Running time bottom to top');
+                block.locator('[data-field="time:REFERENCE_RUNNING_TIME_BOTTOM_TOP"] .hdc-label'),
+            ).toContainText('Running time bottom to top');
 
-            const rows = page.locator('.hmm-blind-row, .hmm-autocal');
+            const rows = page.locator('[data-testid="paramset-easy-form"] .hdc-field, .hmm-autocal');
             expect(await rows.count()).toBeGreaterThan(3);
             const problems = await rows.evaluateAll((elements) =>
                 elements.flatMap((element) => {

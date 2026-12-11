@@ -133,14 +133,26 @@ async function openLink(page: Page, language: 'de' | 'en'): Promise<TestHost> {
     return host;
 }
 
-const selected = (page: Page, testId: string) =>
-    page
-        .getByTestId(testId)
-        .evaluate((select: HTMLSelectElement) => select.selectedOptions[0]?.textContent?.trim() ?? '');
+/** The select of a field of the link's easy form (`param:SHORT_ON_TIME`). */
+const easySelect = (page: Page, field: string) =>
+    page.getByTestId('link-easy-form').locator(`[data-field="${field}"] select`);
+const selected = (page: Page, field: string) =>
+    easySelect(page, field).evaluate(
+        (select: HTMLSelectElement) => select.selectedOptions[0]?.textContent?.trim() ?? '',
+    );
 
 for (const [language, words] of [
-    ['en', {unlimited: 'continuously', none: 'none', unused: 'Unused', enter: 'Enter value'}],
-    ['de', {unlimited: 'unendlich', none: 'keine', unused: 'Nicht benutzt', enter: 'Wert eingeben'}],
+    ['en', {unlimited: 'continuously', none: 'none', unused: 'Unused', enter: 'Enter value', custom: 'Custom value'}],
+    [
+        'de',
+        {
+            unlimited: 'unendlich',
+            none: 'keine',
+            unused: 'Nicht benutzt',
+            enter: 'Wert eingeben',
+            custom: 'Eigener Wert',
+        },
+    ],
 ] as const) {
     test(`the easy view offers the CCU's time presets, editable, with 111600 as "${words.unlimited}" (B-80, B-81, ${language})`, async ({
         page,
@@ -148,20 +160,22 @@ for (const [language, words] of [
         await openLink(page, language);
         await expect(page.getByTestId('link-easy-form')).toBeVisible();
 
-        const onTime = page.getByTestId('easy-preset-select-SHORT_ON_TIME');
+        const onTime = easySelect(page, 'param:SHORT_ON_TIME');
         await expect(onTime).toBeEnabled();
-        await expect.poll(() => selected(page, 'easy-preset-select-SHORT_ON_TIME')).toBe(words.unlimited);
-        const delay = page.getByTestId('easy-preset-select-SHORT_ONDELAY_TIME');
+        await expect.poll(() => selected(page, 'param:SHORT_ON_TIME')).toBe(words.unlimited);
+        const delay = easySelect(page, 'param:SHORT_ONDELAY_TIME');
         await expect(delay).toBeEnabled();
-        await expect.poll(() => selected(page, 'easy-preset-select-SHORT_ONDELAY_TIME')).toBe(words.none);
+        await expect.poll(() => selected(page, 'param:SHORT_ONDELAY_TIME')).toBe(words.none);
         // what the profile sets and its form does not draw is not in the easy view at all
         await expect(page.getByTestId('param-SHORT_JT_ONDELAY')).toHaveCount(0);
 
-        // "Enter value" in the combo box opens the number - prefilled, not the special's select alone
-        await onTime.selectOption({label: words.enter});
-        const free = page.getByTestId('param-SHORT_ON_TIME');
-        await expect(free.getByRole('spinbutton')).toBeEnabled();
-        await expect(free.getByRole('spinbutton')).toHaveValue('0');
+        // the combo box's own value opens the number - prefilled, not the special's select alone
+        await onTime.selectOption({label: words.custom});
+        const free = page
+            .getByTestId('link-easy-form')
+            .locator('[data-field="param:SHORT_ON_TIME"] input:not([disabled])');
+        await expect(free).toBeEnabled();
+        await expect(free).toHaveValue('0');
     });
 
     test(`the expert view names a special, hides its number, and "${words.enter}" opens it without writing (B-80, B-81, ${language})`, async ({

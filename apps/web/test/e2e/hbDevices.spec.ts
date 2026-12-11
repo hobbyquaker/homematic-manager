@@ -146,17 +146,17 @@ test('the MP3 mode is composed by the form and sent with setValue', async ({page
     await start();
     await openParamset(page, MP3, `${MP3}:2`, 'VALUES');
 
-    const editor = page.getByTestId('editor-signal-mode');
+    const editor = page.locator('[data-editor="signal-mode"]');
     await expect(editor).toHaveAttribute('data-mode', 'hb-mp3');
-    await page.getByTestId('signal-volume').selectOption('5');
-    await page.getByTestId('signal-files').fill('3, 12');
-    const send = page.getByTestId('signal-send');
+    await page.locator('[data-editor="signal-mode"] [id$="-volume"]').selectOption('5');
+    await page.locator('[data-editor="signal-mode"] [id$="-files"]').fill('3, 12');
+    const send = page.locator('[data-editor="signal-mode"] .hdc-signal-result button');
     const box = await send.boundingBox();
-    await page.getByTestId('signal-playing-time').selectOption('set');
-    await page.getByTestId('signal-seconds').fill('45');
+    await page.locator('[data-editor="signal-mode"] [id$="-playing-time"]').selectOption('set');
+    await page.locator('[data-editor="signal-mode"] input[aria-label$=" seconds"]').fill('45');
     // choosing a duration moves nothing: the fields were there, disabled
     expect(await send.boundingBox()).toEqual(box);
-    await expect(page.getByTestId('signal-value')).toHaveText('SUBMIT = 0.5,1,45,3,12');
+    await expect(page.locator('[data-editor="signal-mode"] .hdc-signal-value')).toHaveText('SUBMIT = 0.5,1,45,3,12');
     await expect(page.getByTestId('param-SUBMIT').getByRole('textbox')).toHaveValue('0.5,1,45,3,12');
 
     await send.click();
@@ -167,16 +167,16 @@ test('the MP3 mode is composed by the form and sent with setValue', async ({page
 test('the LED channel gets the LED form, the display none', async ({page}) => {
     await start();
     await openParamset(page, MP3, `${MP3}:1`, 'VALUES');
-    await expect(page.getByTestId('editor-signal-mode')).toHaveAttribute('data-mode', 'hb-led');
-    await page.getByTestId('signal-color').selectOption({label: 'Green'});
-    await expect(page.getByTestId('signal-value')).toHaveText('SUBMIT = 0,128,30,60,21');
-    await page.getByTestId('signal-send').click();
+    await expect(page.locator('[data-editor="signal-mode"]')).toHaveAttribute('data-mode', 'hb-led');
+    await page.locator('[data-editor="signal-mode"] [id$="-color"]').selectOption({label: 'Green'});
+    await expect(page.locator('[data-editor="signal-mode"] .hdc-signal-value')).toHaveText('SUBMIT = 0,128,30,60,21');
+    await page.locator('[data-editor="signal-mode"] .hdc-signal-result button').click();
     await expect.poll(() => writes).toContain(`${MP3}:1 SUBMIT 0,128,30,60,21`);
 
     await page.reload();
     await openParamset(page, DISPLAY, `${DISPLAY}:1`, 'VALUES');
     await expect(page.getByTestId('param-PRESS_SHORT')).toBeVisible();
-    await expect(page.getByTestId('editor-signal-mode')).toHaveCount(0);
+    await expect(page.locator('[data-editor="signal-mode"]')).toHaveCount(0);
 });
 
 test('a type with no picture anywhere shows the picture of its class', async ({page}) => {

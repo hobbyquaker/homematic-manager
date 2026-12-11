@@ -36,7 +36,8 @@ const DRI32 = deviceOf('HmIPW-DRI32');
 const DRI16 = deviceOf('HmIPW-DRI16');
 const WRC6 = deviceOf('HmIPW-WRC6');
 
-const SHUTTER = ['Experte', 'auf / hoch', 'zu / herunter', 'auf / zu & hoch / herunter', 'Position anfahren', 'Toggle'];
+/** The profile cards; "Experte" is the expert view's checkbox, not a card. */
+const SHUTTER = ['auf / hoch', 'zu / herunter', 'auf / zu & hoch / herunter', 'Position anfahren', 'Toggle'];
 
 /** The e2e fixture with the HmIP-Wired devices, their links and the paramsets the CCU wrote. */
 function fixture(channelMode: string | undefined): Record<string, unknown> {
@@ -81,15 +82,13 @@ async function openLink(page: Page, sender: string, receiver: string, channelMod
 }
 
 const options = (page: Page): Promise<string[]> =>
-    page
-        .getByTestId('link-profile')
-        .evaluate((select: HTMLSelectElement) => [...select.options].map((option) => option.textContent?.trim() ?? ''));
+    page.locator('[data-testid="link-profile"] [data-profile] .hdc-card-label').allTextContents();
 
 test('a CCU-made link from a wired input to a wired shutter shows its easy mode (task 108)', async ({page}) => {
     await openLink(page, `${DRI32}:1`, `${DRBL4}:2`);
-    const select = page.getByTestId('link-profile');
-    await expect(select).toHaveValue('3');
-    await expect(select.locator('option:checked')).toHaveText('auf / zu & hoch / herunter');
+    const picker = page.getByTestId('link-profile');
+    await expect(picker).toHaveAttribute('data-value', '3');
+    await expect(picker.locator('[aria-checked="true"] .hdc-card-label')).toHaveText('auf / zu & hoch / herunter');
     expect(await options(page)).toEqual(SHUTTER);
     await expect(page.getByTestId('link-easy-form')).toBeVisible();
     // nothing to write when the link is left as the CCU made it
@@ -108,7 +107,7 @@ for (const [name, sender, receiver, profile] of [
 ] as const) {
     test(`a CCU-made link from ${name} to the wired shutter shows that profile (task 108)`, async ({page}) => {
         await openLink(page, sender, receiver);
-        await expect(page.getByTestId('link-profile')).toHaveValue(profile);
+        await expect(page.getByTestId('link-profile')).toHaveAttribute('data-value', profile);
         expect(await options(page)).toEqual(SHUTTER);
     });
 }
@@ -117,6 +116,7 @@ test('the same actuator set to "blind" in the WebUI gets the blind profiles (tas
     await openLink(page, `${DRI32}:1`, `${DRBL4}:2`, 'blind');
     const blind = require('homematic-device-config/data/profiles/BLIND_VIRTUAL_RECEIVER.json') as ReceiverProfiles;
     const names = (blind.senders['MULTI_MODE_INPUT_TRANSMITTER_1'] ?? [])
+        .filter((entry) => entry.id !== 0)
         .sort((a, b) => a.id - b.id)
         .map((entry) => entry.name['de'] ?? '');
     await expect.poll(() => options(page)).toEqual(names);

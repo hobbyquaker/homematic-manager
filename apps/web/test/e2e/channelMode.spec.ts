@@ -67,24 +67,20 @@ async function openReceiverMaster(page: import('@playwright/test').Page): Promis
     return form;
 }
 
-test('a receiver set to shutter gets the shutter form: no slat rule (task 75)', async ({page}) => {
-    host = await startWith('shutter');
-    const form = await openReceiverMaster(page);
-    // the WebUI's labels: "Connection rule" in the shutter way, "... blind" and "... slat" in the blind way
-    await expect(form.getByRole('combobox', {name: 'Connection rule', exact: true})).toBeVisible();
-    await expect(form.getByRole('combobox', {name: 'Connection rule slat'})).toHaveCount(0);
-});
-
-test('a receiver set to blind, or without the metadata, gets the slat rule too (task 75)', async ({page}) => {
-    host = await startWith('blind');
-    let form = await openReceiverMaster(page);
-    await expect(form.getByRole('combobox', {name: 'Connection rule blind'})).toBeVisible();
-    await expect(form.getByRole('combobox', {name: 'Connection rule slat'})).toBeVisible();
-    await host.close();
-
-    // hmipserver answers an unset key with an empty value: the WebUI's default, the blind form
-    host = await startWith(undefined);
-    form = await openReceiverMaster(page);
-    await expect(form.getByRole('combobox', {name: 'Connection rule blind'})).toBeVisible();
-    await expect(form.getByRole('combobox', {name: 'Connection rule slat'})).toBeVisible();
-});
+/**
+ * The connection rules (`LOGIC_COMBINATION`, `LOGIC_COMBINATION_2`) are expert-only in homematic-device-config's
+ * simple view: the receiver's easy form has neither, in any mode, and the expert view lists them. Which rules the
+ * shutter and the blind way draw (task 75) is held by the unit tests of the paramset dialog, which run without that
+ * overlay.
+ */
+for (const mode of ['shutter', 'blind', undefined] as const) {
+    test(`a receiver set to ${mode ?? 'nothing'} keeps its connection rules in the expert view`, async ({page}) => {
+        host = await startWith(mode);
+        const form = await openReceiverMaster(page);
+        await expect(form.locator('[data-field]').first()).toBeVisible();
+        await expect(form.locator('[data-field="param:LOGIC_COMBINATION"]')).toHaveCount(0);
+        await expect(form.locator('[data-field="param:LOGIC_COMBINATION_2"]')).toHaveCount(0);
+        await page.getByTestId('paramset-expert').check();
+        await expect(page.getByTestId('param-LOGIC_COMBINATION')).toBeVisible();
+    });
+}

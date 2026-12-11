@@ -17,6 +17,9 @@ test('the preview shows only what changed, and the write sends only that', async
     await page.getByTestId(`paramset-${BIDCOS_SWITCH}:1-MASTER`).click();
 
     await expect(page.getByTestId('paramset-dialog')).toHaveAttribute('open', '');
+    // the rows of every parameter are the expert view; the simple view opens first
+    await expect(page.getByTestId('paramset-easy-form')).toBeVisible();
+    await page.getByTestId('paramset-expert').check();
     await expect(page.getByTestId('param-TRANSMIT_TRY_MAX')).toBeVisible();
     await expect(page.getByTestId('param-LOGGING')).toBeVisible();
 

@@ -333,7 +333,7 @@ test('5: exactly two globals of ours reach the page, and no Node', async () => {
     }
 });
 
-test('6: the image protocol answers a bundled type, the unknown-device picture for an unknown one, 400 for a stray URL', async () => {
+test('6: the image protocol answers a bundled type, 404 for an unknown one, 400 for a stray URL', async () => {
     const {app, page} = await launch();
     try {
         // `HM-CC-RT-DN` maps to `83_hm-cc-rt-dn.png`, which the bundled set (D-10, D-51) has as `.webp`.
@@ -344,18 +344,15 @@ test('6: the image protocol answers a bundled type, the unknown-device picture f
         expect(bundled.status).toBe(200);
         expect(bundled.type).toMatch(/^image\//);
 
-        // B-57: the bundled set carries `unknown_device` since it was rebuilt from the CCU's
-        // thumbnails, so a type nobody knows gets that picture (the `DEVICE` entry) instead of a 404.
+        // Task 127: a type nobody knows is "no picture" - a 404, not the unknown-device picture of
+        // B-57 (the `DEVICE` entry, which is no picture either) - and the UI draws the generic
+        // picture of the device's class instead of the question mark.
         const [unknown, fallback] = await page.evaluate(async () => {
-            const bytes = async (url: string): Promise<{status: number; size: number}> => {
-                const response = await fetch(url);
-                return {status: response.status, size: (await response.arrayBuffer()).byteLength};
-            };
-            return Promise.all([bytes('hmm-image://device/NO-SUCH-DEVICE-TYPE'), bytes('hmm-image://device/DEVICE')]);
+            const status = async (url: string): Promise<number> => (await fetch(url)).status;
+            return Promise.all([status('hmm-image://device/NO-SUCH-DEVICE-TYPE'), status('hmm-image://device/DEVICE')]);
         });
-        expect(unknown.status).toBe(200);
-        expect(unknown.size).toBeGreaterThan(0);
-        expect(unknown.size).toBe(fallback.size);
+        expect(unknown).toBe(404);
+        expect(fallback).toBe(404);
 
         const stray = await page.evaluate(async () => (await fetch('hmm-image://other/HM-CC-RT-DN')).status);
         expect(stray).toBe(400);

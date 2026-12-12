@@ -122,4 +122,22 @@ describe('MetaStore', () => {
         expect(view.parameters.at(-1)?.visible).toBe(false);
         expect(view.problems.map((problem) => problem.id)).toEqual(['onTime']);
     });
+
+    it("hands out the presets with the overlay's deviations, which the link forms take as given", async () => {
+        const transport = new MockTransport({demo: true});
+        const source = new TransportDataSource(transport);
+        const level = {id: 'BLIND_LEVEL', allowCustom: false, presets: [{template: '0%', value: 0}]};
+        const meta = new MetaStore(transport, {
+            source: Object.assign(source, {
+                optionPresets: () => Promise.resolve({BLIND_LEVEL: level}),
+                overrides: () => Promise.resolve({presets: {BLIND_LEVEL: {allowCustom: true, reason: 'test'}}}),
+            }),
+        });
+
+        const presets = await meta.loadPresets();
+        expect(presets['BLIND_LEVEL']?.allowCustom).toBe(true);
+        expect(presets['BLIND_LEVEL']?.presets).toEqual(level.presets);
+        await meta.loadSimple();
+        expect(meta.presets['BLIND_LEVEL']?.allowCustom).toBe(true);
+    });
 });

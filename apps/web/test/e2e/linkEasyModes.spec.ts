@@ -121,3 +121,18 @@ test('the same actuator set to "blind" in the WebUI gets the blind profiles (tas
         .map((entry) => entry.name['de'] ?? '');
     await expect.poll(() => options(page)).toEqual(names);
 });
+
+test('the blind levels offer "Wert eingeben" and are typed in whole percent (homematic-device-config 0.2.0)', async ({
+    page,
+}) => {
+    await openLink(page, `${WRC6}:2`, `${DRBL4}:14`);
+    await expect(page.getByTestId('link-profile')).toHaveAttribute('data-value', '4');
+    const level = page.getByTestId('link-paramset-dialog').locator('select').filter({hasText: '90%'}).first();
+    await expect(level.locator('option', {hasText: 'Wert eingeben'})).toHaveCount(1);
+    // nothing is written: the choice only shows the field, the dialog is closed without a preview
+    await level.selectOption({label: 'Wert eingeben'});
+    const field = level.locator('xpath=following::input[@type="number"][1]');
+    await expect(field).toHaveAttribute('step', '1');
+    expect(Number(await field.inputValue())).toBeGreaterThanOrEqual(0);
+    expect(Number(await field.inputValue())).toBeLessThanOrEqual(100);
+});

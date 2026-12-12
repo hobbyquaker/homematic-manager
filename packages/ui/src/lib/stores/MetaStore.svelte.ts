@@ -18,6 +18,7 @@ import type {
 import {
     EasyModeEngine,
     SimpleViewEngine,
+    applyPresetOverrides,
     TranslationLookup,
     resolveAlias,
     simpleLinkView,
@@ -97,24 +98,37 @@ export class MetaStore {
         await pending;
     }
 
-    /** The option presets, loaded once. The link dialog needs them before it can draw a row. */
+    /**
+     * The option presets, loaded once. The link dialog needs them before it can draw a row. They carry the overlay's
+     * deliberate deviations from the WebUI (`Overrides.presets`, e.g. "Enter value" on the blind levels), as
+     * homematic-device-config's own engines apply them: `simpleLinkView` and `linkFields` take the presets as given.
+     */
     async loadPresets(): Promise<Record<string, OptionPreset>> {
         if (Object.keys(this.presets).length === 0) {
-            const [presets, timeSelectors] = await Promise.all([
+            const [presets, timeSelectors, overrides] = await Promise.all([
                 this.source.optionPresets(),
                 this.source.timeSelectors(),
+                this.#loadOverrides(),
             ]);
-            this.presets = presets;
+            this.presets = applyPresetOverrides(presets, overrides);
             this.timeSelectors = timeSelectors;
         }
         return this.presets;
+    }
+
+    #overridesLoading: Promise<Overrides> | undefined;
+
+    /** The overlay, read once for the presets and the simple view alike. */
+    #loadOverrides(): Promise<Overrides> {
+        this.#overridesLoading ??= this.source.overrides?.() ?? Promise.resolve({});
+        return this.#overridesLoading;
     }
 
     /** Task 135: what {@link linkView} needs besides the profiles - the overlay, the aliases, the presets. Once. */
     loadSimple(): Promise<void> {
         this.#simpleLoading ??= (async () => {
             const [overrides, aliases] = await Promise.all([
-                this.source.overrides?.() ?? Promise.resolve({}),
+                this.#loadOverrides(),
                 this.source.receiverTypeAliases(),
                 this.loadPresets(),
             ]);

@@ -21,8 +21,9 @@ Contents: [The container](#1-the-container) · [Node](#2-node-22) ·
 >
 > **The package is `homematic-manager`** (D-33), the name the 2.x desktop app had on npm — its
 > `npm i -g` audience wanted a headless install anyway. The 1.x versions under that name are
-> deprecated; every 3.0 version is published as `latest` (D-39), so a plain
-> `npm install -g homematic-manager` gives the current version. The binary is
+> deprecated; every release is published as `latest`, so a plain
+> `npm install -g homematic-manager` gives the current version. A beta of the next major version is
+> published under `beta`: `npm install -g homematic-manager@beta`. The binary is
 > `homematic-manager`; `homematic-manager-web` is a second name for the same file, and this page
 > uses it throughout because the CCU addon and the proxy examples do.
 

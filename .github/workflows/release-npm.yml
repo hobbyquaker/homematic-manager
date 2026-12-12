@@ -112,19 +112,21 @@ jobs:
       # rather than packing a second, possibly different one. `--provenance` adds npm's own
       # provenance statement on top of the GitHub attestations.
       - name: Publish
-        # Every version goes out as `latest`, a pre-release (3.0.0-beta.n) as well - D-39 below.
-        # Until 2026-09-06 a pre-release went out under `next` only, which left `latest` on the
-        # deprecated 1.0.14.
+        # A release goes out as `latest`; a pre-release (4.0.0-beta.n) under `beta`, so that
+        # `npm install -g homematic-manager` keeps giving the stable 3.x while 4.0 is in beta - the
+        # same rule as the Docker image's `latest`. The 3.0 betas went out as `latest` (D-39): then
+        # there was no stable version under this name, only the dead 1.x.
         run: |
-          # D-39 (maintainer, 2026-09-06): the 1.x versions under this name are dead, so a pre-release
-          # is what `npm install -g homematic-manager` should give; it is published as `latest`. The
-          # `next` alias it used to add as well is gone (D-53, B-71): the docs say a plain install.
           VERSION="$(node -p "require('./apps/web/package.json').version")"
+          case "$VERSION" in
+            *-*) DIST_TAG=beta ;;
+            *) DIST_TAG=latest ;;
+          esac
           if [ "$(npm view "homematic-manager@$VERSION" version 2>/dev/null)" = "$VERSION" ]; then
             echo "$VERSION is already on the registry; a re-run of this workflow does not publish twice"
           else
-            echo "publishing $VERSION as latest"
-            npm publish "./${{ steps.pack.outputs.tarball }}" --provenance --access public --tag latest
+            echo "publishing $VERSION as $DIST_TAG"
+            npm publish "./${{ steps.pack.outputs.tarball }}" --provenance --access public --tag "$DIST_TAG"
           fi
 
       # The draft's title (the version without the `v`) and body (the 3.0 hint, the CHANGELOG.md

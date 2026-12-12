@@ -31,8 +31,10 @@ These are one-time, and nothing below works until they are done.
       `id-token: write` and `attestations: write` are requested per workflow and need no setting).
 - [x] **Done (D-33): the npm package is `homematic-manager`**, the 2.x name, and it is in
       `apps/web/package.json`. Its 1.x versions stay deprecated on npm, which does not block a new
-      version. Every 3.0 version, a beta as well, is published as `latest` (D-39), so every
-      instruction says a plain `npm install -g homematic-manager`; the `next` dist-tag is gone
+      version. A release is published as `latest`, so every instruction says a plain
+      `npm install -g homematic-manager`; a pre-release (`4.0.0-beta.n`) goes out under `beta` and
+      leaves `latest` on the stable version, as the Docker image does (the 3.0 betas went out as
+      `latest`, D-39, while there was no stable version under the name). The `next` dist-tag is gone
       (D-53).
 - [x] **Done: npm trusted publishing is configured** for `homematic-manager` on npmjs.com:
       repository `hobbyquaker/homematic-manager`, workflow **`release-npm.yml`**. The publisher
@@ -171,9 +173,9 @@ gh run watch <run-id>
 
 - [ ] All four release runs (and the tag's CI run) are green. A red one is re-run alone (see
       [Re-running one workflow alone](#re-running-one-workflow-alone)); never re-tag.
-- [ ] **npm dist-tags.** D-39: `release-npm.yml` publishes every version - a beta as well - as
-      `latest`, because the 1.x versions under the name are dead. Check
-      `npm view homematic-manager dist-tags`: `latest` is the version just published (the registry
+- [ ] **npm dist-tags.** `release-npm.yml` publishes a release as `latest` and a pre-release as
+      `beta`. Check `npm view homematic-manager dist-tags`: `latest` (or `beta` for a pre-release) is
+      the version just published, and a pre-release left `latest` where it was (the registry
       needs a few minutes before `npm view <name>@<version>` answers). There is no `next` tag any
       more (D-53); removing a leftover one (`npm dist-tag rm homematic-manager next`) is the
       maintainer's.

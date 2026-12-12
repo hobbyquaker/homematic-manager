@@ -79,7 +79,7 @@ test('pausing freezes the grid and unpausing catches up', async ({page, host, si
 // these specs raise and leaves out the connection's own `newDevices`.
 const BOTH = 'D3C99ABCDE';
 
-test('a leading ! in the filter boxes hides what matches, several terms separated by commas', async ({
+test('a leading ! in the ADDRESS and PARAM fields of the filter row hides what matches, several terms separated by commas (#173)', async ({
     page,
     host,
     sim,
@@ -89,6 +89,9 @@ test('a leading ! in the filter boxes hides what matches, several terms separate
     const rows = page.locator('[data-row-kind="row"]');
     const address = page.getByTestId('events-filter-address');
     const datapoint = page.getByTestId('events-filter-datapoint');
+    // one field per column: the table's own filter row, no second pair of the same names in the toolbar
+    await expect(page.locator('.hmm-table-filters').getByTestId('events-filter-address')).toHaveCount(1);
+    await expect(page.locator('.hmm-table-band input')).toHaveCount(0);
 
     await address.fill(BOTH);
     await expect(rows).toHaveCount(0);

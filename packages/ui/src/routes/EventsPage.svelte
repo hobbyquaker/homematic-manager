@@ -15,8 +15,15 @@
     const t = stores.i18n.t;
 
     let selected = $state<string[]>([]);
-    let addressFilter = $state('');
-    let datapointFilter = $state('');
+    /**
+     * The fields of the table's filter row (#173 follow-up): ADDRESS and PARAM are core's filter, with the
+     * comma-separated terms and the leading `!`; the other columns keep the table's plain "contains".
+     */
+    let columnFilters = $state<Record<string, string>>({});
+    const addressFilter = $derived(columnFilters['address'] ?? '');
+    const datapointFilter = $derived(columnFilters['datapoint'] ?? '');
+    /** The page, to give the two fields of the filter row their hint. */
+    let pageElement = $state<HTMLDivElement | undefined>(undefined);
     let paused = $state(false);
     /** The rows as they were when the pause started, so a busy CCU stops scrolling them away. */
     let frozen = $state<IndexedEvent[]>([]);
@@ -27,9 +34,10 @@
     const hidden = $derived(stores.eventsHidden.list());
 
     /**
-     * The filter is core's, so "which events match" is the same rule everywhere. The two boxes are
-     * the ones 2.x had in its filter toolbar; since #173 they take several terms separated by commas,
-     * and a leading `!` hides what matches. The counter column is issue #129.
+     * The filter is core's, so "which events match" is the same rule everywhere. ADDRESS and PARAM are
+     * the fields of the table's own filter row (until 3.11 two more boxes in the toolbar did the same, and
+     * the two pairs with the same names confused, #173); they take several terms separated by commas, and
+     * a leading `!` hides what matches. The counter column is issue #129.
      */
     const filter = $derived<EventFilter>({
         interfaceName,
@@ -65,8 +73,10 @@
             copy: 'name',
             value: (event) => (event.address === undefined ? '' : stores.nameOf(event.address)),
         },
-        {key: 'address', label: 'ADDRESS', width: 150, mono: true, copy: 'address'},
-        {key: 'datapoint', label: 'PARAM', width: 180},
+        // The rows come filtered by core's rule above; the table's own "contains" on these two fields
+        // has to let them through, so the text it compares is the needle itself.
+        {key: 'address', label: 'ADDRESS', width: 150, mono: true, copy: 'address', filterValue: () => addressFilter},
+        {key: 'datapoint', label: 'PARAM', width: 180, filterValue: () => datapointFilter},
         {key: 'value', label: 'VALUE', width: 140, value: (event) => formatRpcValue(event.value ?? event.payload)},
         {
             key: 'count',
@@ -91,6 +101,19 @@
         },
     ]);
 
+    /** The kit's filter field has no hint of its own; the two that take the syntax say it. */
+    $effect(() => {
+        const hint = filterHint;
+        void columns;
+        for (const key of ['address', 'datapoint']) {
+            const field = pageElement?.querySelector<HTMLInputElement>(`input[data-filter-key="${key}"]`);
+            if (field) {
+                field.title = hint;
+                field.dataset['testid'] = key === 'address' ? 'events-filter-address' : 'events-filter-datapoint';
+            }
+        }
+    });
+
     function togglePause(): void {
         frozen = paused ? [] : [...live];
         paused = !paused;
@@ -111,7 +134,7 @@
     }
 </script>
 
-<div class="hmm-page">
+<div class="hmm-page" bind:this={pageElement}>
     {#if hidden.length > 0}
         <!-- #173: the hidden devices, each a chip that shows it again; the strip wraps, so the table moves only when a chip comes or goes, never on an event -->
         <div class="hmm-events-hidden" role="group" aria-label={t('Hidden devices')} data-testid="events-hidden">
@@ -147,6 +170,7 @@
             {columns}
             getId={(event) => String(event.seq)}
             bind:selected
+            bind:columnFilters
             caption={t('Events')}
             filterLabel={t('Filter')}
             emptyText={t('No data')}
@@ -168,24 +192,6 @@
                     icon="⌫"
                     testId="events-clear"
                     onclick={() => void stores.events.clear()}
-                />
-                <input
-                    class="hmm-input hmm-events-filter"
-                    type="search"
-                    bind:value={addressFilter}
-                    placeholder="ADDRESS"
-                    title={filterHint}
-                    aria-label={`${t('Filter')} ADDRESS`}
-                    data-testid="events-filter-address"
-                />
-                <input
-                    class="hmm-input hmm-events-filter"
-                    type="search"
-                    bind:value={datapointFilter}
-                    placeholder="PARAM"
-                    title={filterHint}
-                    aria-label={`${t('Filter')} PARAM`}
-                    data-testid="events-filter-datapoint"
                 />
             {/snippet}
 
@@ -232,10 +238,6 @@
     .hmm-page-grid {
         flex: 1 1 auto;
         min-height: 0;
-    }
-
-    .hmm-events-filter {
-        width: 150px;
     }
 
     .hmm-events-hidden {

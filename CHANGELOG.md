@@ -17,6 +17,9 @@ It contains everything of 3.11.0 (hiding devices on the Events page, #173, @DKat
 
 ### Changed
 
+- **One ADDRESS and one PARAM filter on the Events page.** The comma-separated terms and the leading `!` of 3.11.0
+  now work in the fields of the table's filter row above the ADDRESS and PARAM columns, whose tooltip says how; the
+  second pair of boxes with the same names in the toolbar is gone. (#173, @DKathome)
 - **Blind, shutter and slat levels can be typed.** The level lists of a blind or shutter link (`BLIND_LEVEL`,
   `BLIND_LEVEL_2`) offer "Enter value" like the dimmer levels, and a stored level between the CCU's steps of ten -
   35 % - is shown as 35 % instead of 0 %. The levels of HmIP links, which the device stores as a fraction, are shown

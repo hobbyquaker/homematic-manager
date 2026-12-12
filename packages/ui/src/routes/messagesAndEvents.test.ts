@@ -533,6 +533,32 @@ describe('the events tab', () => {
         expect(document.querySelector('[data-row-id]')?.textContent).toContain('PRESS_SHORT');
     });
 
+    it("takes the ! and comma syntax in the table's own ADDRESS field (#173)", async () => {
+        await mountApp({transport, hash: '#/BidCos-RF/events'});
+        await waitFor(() => {
+            expect(document.querySelectorAll('[data-row-id]').length).toBeGreaterThan(1);
+        });
+        const all = document.querySelectorAll('[data-row-id]').length;
+        const field = await waitFor(() => screen.getByTestId('events-filter-address'));
+        expect(field.closest('.hmm-table-filters')).not.toBeNull();
+
+        await fireEvent.input(field, {target: {value: '!KEQ'}});
+        await waitFor(() => {
+            expect(document.querySelectorAll('[data-row-id]')).toHaveLength(all - 1);
+        });
+        expect(document.body.textContent).not.toContain('KEQ0345678:4');
+
+        // includes narrow, excludes remove: the one KEQ row, then nothing
+        await fireEvent.input(field, {target: {value: 'KEQ'}});
+        await waitFor(() => {
+            expect(document.querySelectorAll('[data-row-id]')).toHaveLength(1);
+        });
+        await fireEvent.input(field, {target: {value: 'KEQ, !KEQ0345678:4'}});
+        await waitFor(() => {
+            expect(document.querySelectorAll('[data-row-id]')).toHaveLength(0);
+        });
+    });
+
     it('freezes the list while it is paused and catches up when it is not', async () => {
         await mountApp({transport, hash: '#/BidCos-RF/events'});
         const before = document.querySelectorAll('[data-row-id]').length;

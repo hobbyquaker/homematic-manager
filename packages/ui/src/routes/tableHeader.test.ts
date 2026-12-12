@@ -13,7 +13,7 @@
  * itself there rather than passing on nothing.
  */
 
-import {screen} from '@testing-library/svelte';
+import {screen, waitFor} from '@testing-library/svelte';
 import {describe, expect, it} from 'vitest';
 
 import {DEVICE_IMAGE_SIZE, ROW_HEIGHT} from '../lib/components/metrics.js';
@@ -54,15 +54,23 @@ describe('a table filters per column, and has no box that filters everything', (
     });
 
     /**
-     * The Events tab keeps the two named boxes 2.x had - ADDRESS and PARAM over core's event
-     * filter. They are not the "filter everything" box; they are the tab's own controls, and they
-     * are now part of the header band.
+     * #173 follow-up: ADDRESS and PARAM over core's event filter are the fields of the table's filter
+     * row, one per column - the band has no second pair with the same names any more - and they say
+     * their syntax in their tooltip.
      */
-    it('keeps the two named event filters, in the band', async () => {
+    it('filters ADDRESS and PARAM in the filter row only, with the hint on the fields', async () => {
         await mountApp({transport: new MockTransport({demo: true}), hash: '#/BidCos-RF/events'});
-        const band = screen.getByTestId('events-table').querySelector('.hmm-table-band')!;
-        expect(band.contains(screen.getByTestId('events-filter-address'))).toBe(true);
-        expect(band.contains(screen.getByTestId('events-filter-datapoint'))).toBe(true);
+        const table = screen.getByTestId('events-table');
+        const band = table.querySelector('.hmm-table-band')!;
+        const filters = table.querySelector('.hmm-table-filters')!;
+        for (const id of ['events-filter-address', 'events-filter-datapoint']) {
+            await waitFor(() => {
+                expect(filters.contains(screen.getByTestId(id))).toBe(true);
+            });
+            expect(band.contains(screen.getByTestId(id))).toBe(false);
+            expect(screen.getByTestId(id).getAttribute('title')).toContain('!');
+        }
+        expect(band.querySelectorAll('input')).toHaveLength(0);
     });
 });
 

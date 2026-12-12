@@ -8,8 +8,19 @@ Versions before 3.0 are in the [releases](https://github.com/hobbyquaker/homemat
 
 ## [Unreleased]
 
+## [4.0.0-beta.0] — 2026-12-12
+
+The first beta of version 4. It is a pre-release: 3.11.0 stays the current release, and the desktop app, the CCU
+addon and `npm install -g homematic-manager` keep offering it. The beta is installed from this release's assets, with
+`npm install -g homematic-manager@beta`, or as the Docker image `ghcr.io/hobbyquaker/homematic-manager:4.0.0-beta.0`.
+It contains everything of 3.11.0 (hiding devices on the Events page, #173, @DKathome).
+
 ### Changed
 
+- **Blind, shutter and slat levels can be typed.** The level lists of a blind or shutter link (`BLIND_LEVEL`,
+  `BLIND_LEVEL_2`) offer "Enter value" like the dimmer levels, and a stored level between the CCU's steps of ten -
+  35 % - is shown as 35 % instead of 0 %. The levels of HmIP links, which the device stores as a fraction, are shown
+  and typed in whole percent, for blinds and dimmers alike, and a MASTER field with such a list shows `%` beside it.
 - **The device data and the easymode engine come from the new package `homematic-device-config`.** The profiles,
   forms, translations and the logic that works on them are now maintained in one place together with the openccu-lite
   addon lite-addon-devices. Nothing changes in what homematic-manager shows or writes.
@@ -2149,6 +2160,7 @@ XML-RPC on `/RPC3` of port 2121, so a user-defined interface reaches it, but no 
 available to verify that against]; and the extended set of device-specific editors (universal light
 effects, RGBW/dual-white, alarm panel, the ESI energy meter, door locks).
 
+[4.0.0-beta.0]: https://github.com/hobbyquaker/homematic-manager/compare/v3.11.0...v4.0.0-beta.0
 [3.11.0]: https://github.com/hobbyquaker/homematic-manager/compare/v3.10.1...v3.11.0
 [3.10.1]: https://github.com/hobbyquaker/homematic-manager/compare/v3.10.0...v3.10.1
 [3.10.0]: https://github.com/hobbyquaker/homematic-manager/compare/v3.9.1...v3.10.0

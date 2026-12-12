@@ -5,7 +5,7 @@
  *
  * npm only packs files below the package root, and the two things this package cannot work without
  * live elsewhere - the built UI in `packages/ui/dist` and the generated device metadata in
- * homematic-device-config's `data/dist` (installed from `vendor/` until it is on npm). They are
+ * homematic-device-config's `data/dist` (a dependency from npm). They are
  * copied to `apps/web/ui/` and `apps/web/data/`, which is exactly where `defaultUiDir()` and
  * `defaultMetadataDir()` look first (`paths.ts`), so a global install finds them without any
  * configuration. The repository's LICENSE is copied for the same reason.
@@ -86,8 +86,8 @@ for (const name of ['core', 'backend']) {
     console.log(`prepack: packages/${name} -> apps/web/node_modules/@homematic-manager/${name} (bundled)`);
 }
 
-// homematic-device-config is bundled the same way while it comes from `vendor/` and not from npm: the `file:` spec
-// would mean nothing to a user's npm. Only the engine goes in - its data is already the package's own `data/` above -
+// homematic-device-config is bundled the same way, although it is on npm: the package and the addon then carry
+// exactly the engine the gate ran, and a user's install never resolves a different 0.x. Only the engine goes in - its data is already the package's own `data/` above -
 // so the bundled manifest exports only `./engine`. Its notices travel with it: the data is HMSL 2.0.
 {
     const to = path.join(packageDir, 'node_modules', 'homematic-device-config');

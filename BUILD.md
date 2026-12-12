@@ -37,12 +37,12 @@ npm workspaces, one lockfile at the root, every package at the same version:
 | `apps/electron`    | `@homematic-manager/electron`  | the desktop app: backend in the main process, UI in the renderer, typed IPC between them, electron-builder targets                                                                                                                                                                                                        |
 | `apps/web`         | `homematic-manager`            | the same backend behind an HTTP/WebSocket host serving the built UI: development mode, the e2e target, the npm deliverable, and the process the CCU addon runs. Unscoped and published under the 2.x npm name (D-33), so address it as `-w apps/web` — the workspace root has the same name                               |
 | `apps/ccu-addon`   | `@homematic-manager/ccu-addon` | the addon package: bundled musl Node, `rc.d`, monit, Tcl CGIs with the WebUI session check, the lighttpd rule                                                                                                                                                                                                             |
-| `vendor/`          | `homematic-device-config`      | the device-configuration data (openccu-data artifacts converted, under `data/dist/`) and the engine (easymodes, paramset values, links, labels), shared with lite-addon-devices; a packed tarball until the package is on npm — the data is **not** AGPL, see the package's `data/NOTICE.md`                              |
 | `tools/lab/`       | —                              | scripts that talk to real hardware, run by hand, never in CI                                                                                                                                                                                                                                                              |
 
 The workspace packages depend on each other with **exact** versions, and `@homematic-manager/core`,
-`backend` and `ui` are **not published separately** (D-29), nor is homematic-device-config while it comes
-from `vendor/`: the npm deliverable bundles them
+`backend` and `ui` are **not published separately** (D-29): the npm deliverable bundles them, and the engine of
+[homematic-device-config](https://www.npmjs.com/package/homematic-device-config) (the device-configuration data and
+engine shared with lite-addon-devices, a dependency from npm; its data is **not** AGPL, see its `data/NOTICE.md`),
 into its own tarball, so there is no way to end up with a mismatched tree.
 
 ## First build
@@ -152,19 +152,18 @@ container.
 
 The device data and the engine that works on it live in **homematic-device-config** (moved there from
 this repository's `data/` and `packages/core` on 2026-12-10, so that lite-addon-devices uses the same
-easymodes and forms). Until the package is on npm, homematic-manager takes a packed tarball of one of its
-commits from `vendor/`; the root `package.json` depends on that file, `core`, `web` and `electron`
-on `^<version>`. To take a new version:
+easymodes and forms). homematic-manager takes it from npm: the root `package.json`, `core`, `web` and
+`electron` depend on `^<version>`. To take a new version:
 
 ```sh
-# in a checkout of homematic-device-config, at the commit to take
-npm ci && npm pack --pack-destination <this repo>/vendor
-# here: point the root package.json at the new file, remove the old one
+# bump the range in the four package.json files, then
 npm install && npm test
 ```
 
-`vendor/README.md` records which commit each tarball was packed from. Regenerating the data itself
-(`npm run data:update`) happens there; its procedure is in that repository's `data/README.md`.
+`npm test` runs the package's conformance corpus (`homematic-device-config/fixtures`) against this
+repository's data source, so a changed expectation shows up there. Regenerating the data itself
+(`npm run data:update`) happens in homematic-device-config; its procedure is in that repository's
+`data/README.md`.
 
 ## Tests
 

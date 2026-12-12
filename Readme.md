@@ -170,7 +170,7 @@ Der 3.0-Code steht unter [AGPL-3.0-or-later](https://www.gnu.org/licenses/agpl-3
 - Portierter MIT-Code aus eigenen Repositories des Autors (`cast.js` aus node-red-contrib-ccu, der
   Installer aus mqtt-interfaces-core) behält seine Nennung im Dateikopf.
 - Die Gerätedaten (Easymode-Profile, Formulare, Übersetzungen, Gerätebilder) kommen aus dem Paket
-  `homematic-device-config` (bis zu seiner Veröffentlichung als Datei unter `vendor/`) und sind **kein**
+  `homematic-device-config` und sind **kein**
   Teil des AGPL-Programms: sie sind aus [openccu-data](https://github.com/SukramJ/openccu-data)
   abgeleitete eQ-3-Daten und stehen unter der **Homematic Software License 2.0** — frei für private
   und nicht-kommerzielle Nutzung, kommerzielle Weitergabe braucht die Erlaubnis von eQ-3. Die
@@ -216,5 +216,5 @@ Documentation: [docs/README.md](docs/README.md) is the index;
 
 Licence: **AGPL-3.0-or-later** for the 3.0 code ([LICENSE](LICENSE)), **GPL-3.0-or-later** for the
 2.x sources (tag [`2.7.1`](https://github.com/hobbyquaker/homematic-manager/tree/2.7.1)) with their contributors, and the eQ-3 device data (from the package
-`homematic-device-config`, under `vendor/` until it is published) stays under the
+`homematic-device-config`) stays under the
 **Homematic Software License 2.0** — see that package's `data/NOTICE.md`.

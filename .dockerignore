@@ -1,6 +1,6 @@
 # The build stage copies the whole context and runs `npm ci` + `npm run build` in it, so what has
-# to be here is the sources, the manifests and `vendor/` (homematic-device-config's packed tarball, which
-# brings the generated device metadata). Everything below is either rebuilt inside the image or has
+# to be here is the sources and the manifests (`npm ci` brings homematic-device-config and with it the
+# generated device metadata from npm). Everything below is either rebuilt inside the image or has
 # no business in it.
 
 node_modules

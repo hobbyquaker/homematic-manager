@@ -847,6 +847,21 @@ describe('EventsStore', () => {
         expect(transport.countOf('events.clear')).toBe(1);
     });
 
+    it('replaces its buffer with the backend’s on every load, so a second load adds nothing (B-113)', async () => {
+        const transport = new MockTransport({demo: true});
+        const store = new EventsStore(transport, new NoticesStore(transport));
+        await store.load();
+        const first = store.records.map((record) => `${String(record.timestamp)} ${record.address ?? ''}`);
+        expect(first.length).toBeGreaterThan(0);
+        // what an interface switch does: load again
+        await store.load();
+        await store.load();
+        expect(store.records.map((record) => `${String(record.timestamp)} ${record.address ?? ''}`)).toEqual(first);
+        // a live event after the load is kept, and the next load takes the backend's view again
+        transport.emit('rpc.event', {timestamp: 1e15, interfaceName: 'BidCos-RF', method: 'event', address: 'Z:1'});
+        expect(store.size).toBe(first.length + 1);
+    });
+
     it('reports failures and stops listening after dispose', async () => {
         const transport = new MockTransport({demo: true});
         const notices = new NoticesStore(transport);

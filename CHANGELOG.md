@@ -8,6 +8,12 @@ Versions before 3.0 are in the [releases](https://github.com/hobbyquaker/homemat
 
 ## [Unreleased]
 
+### Fixed
+
+- **The Events page lists every event once.** Each switch to another interface added the whole list of recent events
+  again, so after a few switches every event stood there two, three or four times, and the per-device counter counted
+  the copies.
+
 ## [4.0.0-beta.1] — 2026-12-13
 
 The second beta of version 4, a pre-release like 4.0.0-beta.0: 3.11.0 stays the current release. The beta is

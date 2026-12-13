@@ -185,3 +185,27 @@ test('a paused grid drops a hidden device at once, and "show all" brings every o
     await expect(page.getByTestId('events-hidden')).toHaveCount(0);
     await expect(rows).toHaveCount(2);
 });
+
+test('switching the interface away and back shows every event once (B-113)', async ({page, host, sim}) => {
+    await page.goto(`${host.url}#/HmIP-RF/events`);
+    await expect(page.getByTestId('events-table')).toBeVisible();
+    const rows = page.locator('[data-row-kind="row"]');
+    await page.getByLabel('Filter: ADDRESS', {exact: true}).fill(HMIP_DIMMER);
+    for (let level = 1; level <= 3; level += 1) {
+        sim.fireEvent('hmip', CHANNEL, 'LEVEL', level / 10);
+    }
+    await expect(rows).toHaveCount(3);
+    const before = await rows.evaluateAll((els) => els.map((el) => el.textContent));
+
+    // every switch reloads the backend's recent events; they replace the list, they are not added to it
+    for (const iface of ['BidCos-RF', 'HmIP-RF', 'BidCos-RF', 'HmIP-RF']) {
+        await page.goto(`${host.url}#/${iface}/events`);
+        await expect(page.getByTestId('events-table')).toBeVisible();
+    }
+    await page.getByLabel('Filter: ADDRESS', {exact: true}).fill(HMIP_DIMMER);
+    await expect(rows).toHaveCount(3);
+    expect(await rows.evaluateAll((els) => els.map((el) => el.textContent))).toEqual(before);
+    // and a live event after the switches comes once
+    sim.fireEvent('hmip', CHANNEL, 'LEVEL', 0.9);
+    await expect(rows).toHaveCount(4);
+});

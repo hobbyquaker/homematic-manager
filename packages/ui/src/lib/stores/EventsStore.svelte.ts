@@ -69,10 +69,18 @@ export class EventsStore {
         return this.buffer.filter((record) => record.address === address).length;
     }
 
-    /** Fills the buffer from what the backend already saw before the UI connected. */
+    /**
+     * Fills the buffer from what the backend already saw before the UI connected.
+     *
+     * B-113: the backend's buffer is the whole story - every event it emits is in it first - so its answer
+     * **replaces** the buffer here. Appending it, as before, added the whole backlog again on every interface switch
+     * (the store calls this on each), and the Events page showed every event two, three, four times. An event that
+     * arrives while the request is open is in the answer too; one after it comes through `rpc.event` as usual.
+     */
     async load(interfaceName?: string, limit?: number): Promise<void> {
         try {
             const records = await this.#transport.request('events.recent', interfaceName, limit);
+            this.buffer.clear();
             for (const record of records) {
                 this.buffer.push({...record, seq: this.#seq});
                 this.#seq += 1;

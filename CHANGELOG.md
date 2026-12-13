@@ -8,6 +8,12 @@ Versions before 3.0 are in the [releases](https://github.com/hobbyquaker/homemat
 
 ## [Unreleased]
 
+## [4.0.0-beta.1] — 2026-12-13
+
+The second beta of version 4, a pre-release like 4.0.0-beta.0: 3.11.0 stays the current release. The beta is
+installed from this release's assets, with `npm install -g homematic-manager@beta`, or as the Docker image
+`ghcr.io/hobbyquaker/homematic-manager:4.0.0-beta.1`.
+
 ### Added
 
 - **Columns to choose on the Links and Events pages.** The Columns button in the table's band shows and hides columns
@@ -25,6 +31,11 @@ Versions before 3.0 are in the [releases](https://github.com/hobbyquaker/homemat
   text key (`${deviceLinkOfGroup}1`); the Links list showed that key. NAME and DESCRIPTION now show it as the WebUI
   does - "Connection by group 1", "Verknüpfung durch Gruppe 1" - with the stored text in the tooltip, the filter finds
   either, and the link dialog keeps the stored text in its fields, so Apply writes it back unchanged.
+
+### Known issues
+
+- The CCU addon's update check compares its version with GitHub's latest release and offers 3.11.0 as an update to an
+  installed beta. Updating the beta means installing the next beta's addon package by hand.
 
 ## [4.0.0-beta.0] — 2026-12-12
 
@@ -2181,6 +2192,7 @@ XML-RPC on `/RPC3` of port 2121, so a user-defined interface reaches it, but no 
 available to verify that against]; and the extended set of device-specific editors (universal light
 effects, RGBW/dual-white, alarm panel, the ESI energy meter, door locks).
 
+[4.0.0-beta.1]: https://github.com/hobbyquaker/homematic-manager/compare/v4.0.0-beta.0...v4.0.0-beta.1
 [4.0.0-beta.0]: https://github.com/hobbyquaker/homematic-manager/compare/v3.11.0...v4.0.0-beta.0
 [3.11.0]: https://github.com/hobbyquaker/homematic-manager/compare/v3.10.1...v3.11.0
 [3.10.1]: https://github.com/hobbyquaker/homematic-manager/compare/v3.10.0...v3.10.1

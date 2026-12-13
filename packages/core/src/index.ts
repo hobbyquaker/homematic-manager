@@ -39,3 +39,4 @@ export * from './meta/index.js';
 // Texts
 export * from './i18n/messages.js';
 export * from './i18n/translate.js';
+export * from './i18n/webuiText.js';

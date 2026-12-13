@@ -713,6 +713,9 @@ export const UI_MESSAGES: MessageCatalogue = {
         en: {one: '{count} defective link', other: '{count} defective links'},
     },
     'Defective link': {de: 'Defekte Verknüpfung', en: 'Defective link'},
+    // B-112: a link's NAME/DESCRIPTION with a WebUI key (`${deviceLinkOfGroup}1`): the tooltip and the dialog's hint
+    'Raw text: {text}': {de: 'Rohtext: {text}', en: 'Raw text: {text}'},
+    'Shown as: {text}': {de: 'Angezeigt als: {text}', en: 'Shown as: {text}'},
     Profile: {de: 'Profil', en: 'Profile'},
     'Expert view': {de: 'Expertenansicht', en: 'Expert view'},
     // Task 118: a channel's mode changed while it has links (the CCU locks the mode then)

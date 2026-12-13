@@ -64,6 +64,18 @@ describe('MetaStore', () => {
         expect(meta.manifest?.languages).toEqual(['de', 'en']);
     });
 
+    it('shows a link text with the WebUI keys translated (B-112)', async () => {
+        const transport = new MockTransport({demo: true});
+        const meta = new MetaStore(transport);
+        expect(meta.webuiText('${deviceLinkOfGroup}4')).toBe('Connection by group 4');
+        await meta.setLanguage('de');
+        expect(meta.webuiText('${deviceLinkOfGroup}4')).toBe('Verknüpfung durch Gruppe 4');
+        // a key the string tables carry comes from them
+        expect(meta.webuiText('${not_used}')).toBe('nicht benutzt');
+        expect(meta.webuiText('${noSuchKey}')).toBe('${noSuchKey}');
+        expect(meta.webuiText('Flur')).toBe('Flur');
+    });
+
     it('does not reload when the language is set to what it already is', async () => {
         const transport = new MockTransport({demo: true});
         const meta = new MetaStore(transport);

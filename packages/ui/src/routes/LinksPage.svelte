@@ -1,6 +1,6 @@
 <script lang="ts">
     import type {LinkRecord} from '@homematic-manager/core';
-    import {linkFlags, linkSenders} from '@homematic-manager/core';
+    import {hasWebuiKey, linkFlags, linkSenders} from '@homematic-manager/core';
 
     import ContextMenu from 'occulite-ui/components/ContextMenu';
     import type {ContextMenuItem} from 'occulite-ui';
@@ -133,9 +133,28 @@
             sortable: false,
             value: (link) => (linkFlags(link).broken ? 'broken' : ''),
         },
-        {key: 'NAME', label: 'NAME', width: 180},
-        {key: 'DESCRIPTION', label: 'DESCRIPTION'},
+        // B-112: NAME and DESCRIPTION as the WebUI shows them (a heating group's `${deviceLinkOfGroup}1` reads
+        // "Connection by group 1"); the raw text is the cell's tooltip, the filter finds either
+        {
+            key: 'NAME',
+            label: 'NAME',
+            width: 180,
+            value: (link) => stores.meta.webuiText(link.NAME ?? ''),
+            filterValue: (link) => linkText(link.NAME ?? ''),
+        },
+        {
+            key: 'DESCRIPTION',
+            label: 'DESCRIPTION',
+            value: (link) => stores.meta.webuiText(link.DESCRIPTION ?? ''),
+            filterValue: (link) => linkText(link.DESCRIPTION ?? ''),
+        },
     ]);
+
+    /** The shown and the raw text of a link's NAME or DESCRIPTION, for the column filters. */
+    function linkText(raw: string): string {
+        const shown = stores.meta.webuiText(raw);
+        return shown === raw ? raw : `${shown} ${raw}`;
+    }
 
     function deviceTypeOf(address: string): string {
         const index = stores.devices.index(interfaceName);
@@ -301,6 +320,14 @@
                             }`.trim()}>⚠</span
                         >
                     {/if}
+                {:else if (column.key === 'NAME' || column.key === 'DESCRIPTION') && hasWebuiKey(row[column.key] ?? '')}
+                    {@const raw = row[column.key] ?? ''}
+                    <span
+                        class="hmm-link-text"
+                        title={`${stores.meta.webuiText(raw)}\n${t('Raw text: {text}', {text: raw})}`}
+                        data-raw={raw}
+                        data-testid="link-text-translated">{stores.meta.webuiText(raw)}</span
+                    >
                 {:else}
                     {column.value
                         ? (column.value(row) ?? '')

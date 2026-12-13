@@ -22,6 +22,7 @@ import {
     TranslationLookup,
     resolveAlias,
     simpleLinkView,
+    webuiText,
 } from '@homematic-manager/core';
 
 import {TransportDataSource} from './dataSource.js';
@@ -241,5 +242,18 @@ export class MetaStore {
     /** A WebUI label by its own key - what the `${key}`s of `OptionPresetEntry.template` and `errorKey` name. */
     uiLabel(key: string): string {
         return this.lookup.uiLabel(key);
+    }
+
+    /**
+     * B-112: a link's NAME or DESCRIPTION as the WebUI shows it - every `${key}` through the string tables, then
+     * through the keys homematic-manager carries itself (`WEBUI_TEXT_KEYS`). Only for showing: the raw text is what
+     * is edited and written back.
+     */
+    webuiText(text: string): string {
+        const lookup = this.lookup;
+        return webuiText(text, this.#language ?? 'en', (key) => {
+            const found = lookup.uiLabel(key);
+            return found === key || found === key.toLowerCase() ? undefined : found;
+        });
     }
 }

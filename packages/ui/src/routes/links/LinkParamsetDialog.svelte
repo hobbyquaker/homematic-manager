@@ -16,6 +16,7 @@
         STORM_THRESHOLD,
         UI_HINT,
         applyStormProfile,
+        hasWebuiKey,
         linkProfileTypes,
         paramsetIdentity,
         senderFormFor,
@@ -82,6 +83,12 @@
     let senderProfileChoice = $state<number | undefined>(undefined);
     let linkName = $state('');
     let linkDescription = $state('');
+    /**
+     * B-112: the link's texts as loaded hold a WebUI key (`${deviceLinkOfGroup}1`, a heating group's link). The fields
+     * keep the raw text - it is what the interface stores and what Apply writes back - and a line below says how the
+     * WebUI and the Links list show it. Fixed at load, so the line does not come and go while typing.
+     */
+    let infoHasKeys = $state(false);
     let targets = $state<string[]>([]);
     /**
      * Task 113: a link paramset is written whole, as the CCU's WebUI does it; this is the opt-out,
@@ -344,6 +351,7 @@
             senderValues = senderParamset ?? {};
             linkName = info?.NAME ?? '';
             linkDescription = info?.DESCRIPTION ?? '';
+            infoHasKeys = hasWebuiKey(linkName) || hasWebuiKey(linkDescription);
             edited = {};
             senderEdited = {};
             targets = [];
@@ -731,6 +739,16 @@
             <button type="button" class="hmm-button" data-testid="link-info-save" onclick={() => void saveInfo()}
                 >{t('Apply')}</button
             >
+            {#if infoHasKeys}
+                <p class="hmm-link-info-shown" data-testid="link-info-shown">
+                    {t('Shown as: {text}', {
+                        text: [linkName, linkDescription]
+                            .filter((text) => text !== '')
+                            .map((text) => stores.meta.webuiText(text))
+                            .join(' · '),
+                    })}
+                </p>
+            {/if}
         </div>
 
         {#if targetOptions.length > 0}
@@ -1043,6 +1061,16 @@
         align-items: flex-end;
         padding-bottom: 6px;
         border-bottom: 1px solid var(--hmm-border);
+    }
+
+    .hmm-link-info-shown {
+        flex: 1 0 100%;
+        margin: 0;
+        color: var(--hmm-fg-muted);
+        font-size: 0.85em;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
 
     .hmm-link-info label {

@@ -8,6 +8,13 @@ Versions before 3.0 are in the [releases](https://github.com/hobbyquaker/homemat
 
 ## [Unreleased]
 
+### Fixed
+
+- **The links of a heating group read as in the WebUI.** The CCU names the links a heating group makes with a WebUI
+  text key (`${deviceLinkOfGroup}1`); the Links list showed that key. NAME and DESCRIPTION now show it as the WebUI
+  does - "Connection by group 1", "Verknüpfung durch Gruppe 1" - with the stored text in the tooltip, the filter finds
+  either, and the link dialog keeps the stored text in its fields, so Apply writes it back unchanged.
+
 ## [4.0.0-beta.0] — 2026-12-12
 
 The first beta of version 4. It is a pre-release: 3.11.0 stays the current release, and the desktop app, the CCU

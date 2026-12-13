@@ -8,6 +8,12 @@ Versions before 3.0 are in the [releases](https://github.com/hobbyquaker/homemat
 
 ## [Unreleased]
 
+### Changed
+
+- **homematic-device-config 0.3.1.** The texts of the CCU WebUI that the interface processes write into link names
+  (a heating group's links) now come from its string tables, which it ships whole, instead of a table of
+  homematic-manager's own.
+
 ### Fixed
 
 - **The Events page lists every event once.** Each switch to another interface added the whole list of recent events

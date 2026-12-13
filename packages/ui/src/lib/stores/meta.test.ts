@@ -67,6 +67,7 @@ describe('MetaStore', () => {
     it('shows a link text with the WebUI keys translated (B-112)', async () => {
         const transport = new MockTransport({demo: true});
         const meta = new MetaStore(transport);
+        await meta.setLanguage('en');
         expect(meta.webuiText('${deviceLinkOfGroup}4')).toBe('Connection by group 4');
         await meta.setLanguage('de');
         expect(meta.webuiText('${deviceLinkOfGroup}4')).toBe('Verknüpfung durch Gruppe 4');

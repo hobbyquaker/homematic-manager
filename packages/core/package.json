@@ -20,6 +20,6 @@
     "build": "tsc -b"
   },
   "dependencies": {
-    "homematic-device-config": "^0.2.0"
+    "homematic-device-config": "^0.3.1"
   }
 }

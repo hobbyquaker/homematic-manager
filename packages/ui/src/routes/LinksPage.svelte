@@ -1,6 +1,6 @@
 <script lang="ts">
     import type {LinkRecord} from '@homematic-manager/core';
-    import {hasWebuiKey, linkFlags, linkSenders} from '@homematic-manager/core';
+    import {hasTranslationKeys, linkFlags, linkSenders} from '@homematic-manager/core';
 
     import ContextMenu from 'occulite-ui/components/ContextMenu';
     import type {ContextMenuItem} from 'occulite-ui';
@@ -326,7 +326,7 @@
                             }`.trim()}>⚠</span
                         >
                     {/if}
-                {:else if (column.key === 'NAME' || column.key === 'DESCRIPTION') && hasWebuiKey(row[column.key] ?? '')}
+                {:else if (column.key === 'NAME' || column.key === 'DESCRIPTION') && hasTranslationKeys(row[column.key] ?? '')}
                     {@const raw = row[column.key] ?? ''}
                     <span
                         class="hmm-link-text"

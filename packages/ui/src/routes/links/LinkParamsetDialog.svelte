@@ -16,7 +16,7 @@
         STORM_THRESHOLD,
         UI_HINT,
         applyStormProfile,
-        hasWebuiKey,
+        hasTranslationKeys,
         linkProfileTypes,
         paramsetIdentity,
         senderFormFor,
@@ -351,7 +351,7 @@
             senderValues = senderParamset ?? {};
             linkName = info?.NAME ?? '';
             linkDescription = info?.DESCRIPTION ?? '';
-            infoHasKeys = hasWebuiKey(linkName) || hasWebuiKey(linkDescription);
+            infoHasKeys = hasTranslationKeys(linkName) || hasTranslationKeys(linkDescription);
             edited = {};
             senderEdited = {};
             targets = [];

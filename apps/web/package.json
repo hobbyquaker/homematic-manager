@@ -70,7 +70,7 @@
     "@homematic-manager/backend": "4.0.0-beta.1",
     "@homematic-manager/core": "4.0.0-beta.1",
     "binrpc": "^4.2.0",
-    "homematic-device-config": "^0.2.0",
+    "homematic-device-config": "^0.3.1",
     "homematic-rega": "^2.0.0",
     "homematic-xmlrpc": "^2.0.0",
     "occulite-client": "^0.2.0",

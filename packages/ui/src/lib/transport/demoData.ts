@@ -1485,7 +1485,12 @@ export const DEMO_DATA_FILES: Readonly<Record<string, unknown>> = {
             'CLIMATECONTROL_RT_TRANSCEIVER|FAULT_REPORTING|COMMUNICATION_ERROR': 'Kommunikationsstörung',
         },
         parameterHelp: {LOGGING: '<b>Sendet</b> zyklisch den Status.'},
-        uiLabels: {not_used: 'nicht benutzt', delay_max: 'Verzögerung größer als die Sendeversuche'},
+        uiLabels: {
+            not_used: 'nicht benutzt',
+            delay_max: 'Verzögerung größer als die Sendeversuche',
+            // B-112: as homematic-device-config ships it, with the WebUI's trailing space
+            devicelinkofgroup: 'Verknüpfung durch Gruppe ',
+        },
     },
     'data/translations/en.json': {
         language: 'en',
@@ -1494,7 +1499,11 @@ export const DEMO_DATA_FILES: Readonly<Record<string, unknown>> = {
         parameters: {LOGGING: 'Status messages', NOT_USED: 'Unused'},
         parameterValues: {'CLIMATECONTROL_RT_TRANSCEIVER|FAULT_REPORTING|COMMUNICATION_ERROR': 'Communication error'},
         parameterHelp: {},
-        uiLabels: {not_used: 'not used', delay_max: 'delay larger than the transmit tries'},
+        uiLabels: {
+            not_used: 'not used',
+            delay_max: 'delay larger than the transmit tries',
+            devicelinkofgroup: 'Connection by group ',
+        },
     },
     'data/profiles/SWITCH_VIRTUAL_RECEIVER.json': {
         receiverType: 'SWITCH_VIRTUAL_RECEIVER',

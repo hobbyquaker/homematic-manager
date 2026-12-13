@@ -76,6 +76,23 @@ describe('a table filters per column, and has no box that filters everything', (
     });
 });
 
+describe('the column chooser (task 144)', () => {
+    /**
+     * occulite-ui 0.9's chooser brings words hmm's catalogue does not carry; the table takes them from the kit's own
+     * catalogue in the page's language rather than showing the English key in a German UI.
+     */
+    it('speaks German in a German UI, with the kit words the app does not carry', async () => {
+        const {stores} = await mountApp({transport: new MockTransport({demo: true}), hash: '#/BidCos-RF/events'});
+        stores.i18n.language = 'de';
+        const button = await waitFor(() => screen.getByTestId('events-table-columns'));
+        button.click();
+        await waitFor(() => {
+            expect(screen.getByTestId('events-table-columns-reset').textContent).toBe('Spalten zurücksetzen');
+        });
+        expect(stores.i18n.has('Reset columns')).toBe(false);
+    });
+});
+
 /** The tab, its route, the table that carries the toolbar, and one action of that toolbar. */
 const BANDS: readonly [name: string, hash: string, table: string, action: string][] = [
     ['Devices', '#/BidCos-RF/devices', 'devices-table', 'devices-add'],

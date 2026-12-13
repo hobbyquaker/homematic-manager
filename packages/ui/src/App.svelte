@@ -5,7 +5,7 @@
 
     import './app.css';
 
-    import {i18n as kitI18n} from 'occulite-ui/i18n';
+    import {i18n as kitI18n, t as kitT} from 'occulite-ui/i18n';
     import {setDataTableEnvironment} from 'occulite-ui/table';
     import GithubLink from 'occulite-ui/components/GithubLink';
     import InterfacePopup from './lib/components/InterfacePopup.svelte';
@@ -50,7 +50,9 @@
     // Task 40: every grid's column widths and the words of its header menu, set once for all of them.
     setDataTableEnvironment({
         columnWidths: untrack(() => stores.app.columnWidths),
-        t: (key, params) => stores.i18n.t(key, params),
+        // the app's words first; a string the kit's table brings and the app's catalogue lacks (occulite-ui 0.9's
+        // column chooser: "Reset columns", "Choose columns…") in the kit's own translation instead of the bare key
+        t: (key, params) => (stores.i18n.has(key) ? stores.i18n.t(key, params) : kitT(key, params)),
     });
 
     let changeSetOpen = $state(false);

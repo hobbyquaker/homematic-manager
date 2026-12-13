@@ -519,14 +519,14 @@ describe('the events tab', () => {
     it('narrows by address and by datapoint, through the core filter', async () => {
         await mountApp({transport, hash: '#/BidCos-RF/events'});
 
-        await fireEvent.input(screen.getByTestId('events-filter-address'), {target: {value: 'KEQ'}});
+        await fireEvent.input(screen.getByLabelText('Filter: ADDRESS'), {target: {value: 'KEQ'}});
         await waitFor(() => {
             expect(document.querySelectorAll('[data-row-id]')).toHaveLength(1);
         });
         expect(document.querySelector('[data-row-id]')?.textContent).toContain('KEQ0345678:4');
 
-        await fireEvent.input(screen.getByTestId('events-filter-address'), {target: {value: ''}});
-        await fireEvent.input(screen.getByTestId('events-filter-datapoint'), {target: {value: 'press'}});
+        await fireEvent.input(screen.getByLabelText('Filter: ADDRESS'), {target: {value: ''}});
+        await fireEvent.input(screen.getByLabelText('Filter: PARAM'), {target: {value: 'press'}});
         await waitFor(() => {
             expect(document.querySelectorAll('[data-row-id]')).toHaveLength(1);
         });
@@ -539,7 +539,7 @@ describe('the events tab', () => {
             expect(document.querySelectorAll('[data-row-id]').length).toBeGreaterThan(1);
         });
         const all = document.querySelectorAll('[data-row-id]').length;
-        const field = await waitFor(() => screen.getByTestId('events-filter-address'));
+        const field = await waitFor(() => screen.getByLabelText('Filter: ADDRESS'));
         expect(field.closest('.hmm-table-filters')).not.toBeNull();
 
         await fireEvent.input(field, {target: {value: '!KEQ'}});

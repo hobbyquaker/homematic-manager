@@ -814,10 +814,8 @@ export const UI_MESSAGES: MessageCatalogue = {
     'Hidden devices': {de: 'Ausgeblendete Geräte', en: 'Hidden devices'},
     'Show {address} again': {de: '{address} wieder anzeigen', en: 'Show {address} again'},
     'Show all again': {de: 'Alle wieder anzeigen', en: 'Show all again'},
-    'Several terms separated by commas; a leading ! hides what matches (!OEQ123,!OEQ456)': {
-        de: 'Mehrere Begriffe durch Kommas getrennt; ein vorangestelltes ! blendet Treffer aus (!OEQ123,!OEQ456)',
-        en: 'Several terms separated by commas; a leading ! hides what matches (!OEQ123,!OEQ456)',
-    },
+    // task 144: the hint of the Events page's ADDRESS and PARAM filters, drawn as the fields' placeholder and tooltip
+    'a,b: a or b; !a hides': {de: 'a,b: a oder b; !a blendet aus', en: 'a,b: a or b; !a hides'},
 
     // The radio tab.
     Peer: {de: 'Gegenstelle', en: 'Peer'},

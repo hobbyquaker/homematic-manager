@@ -63,12 +63,14 @@ describe('a table filters per column, and has no box that filters everything', (
         const table = screen.getByTestId('events-table');
         const band = table.querySelector('.hmm-table-band')!;
         const filters = table.querySelector('.hmm-table-filters')!;
-        for (const id of ['events-filter-address', 'events-filter-datapoint']) {
+        for (const label of ['Filter: ADDRESS', 'Filter: PARAM']) {
             await waitFor(() => {
-                expect(filters.contains(screen.getByTestId(id))).toBe(true);
+                expect(filters.contains(screen.getByLabelText(label))).toBe(true);
             });
-            expect(band.contains(screen.getByTestId(id))).toBe(false);
-            expect(screen.getByTestId(id).getAttribute('title')).toContain('!');
+            expect(band.contains(screen.getByLabelText(label))).toBe(false);
+            // task 144: the kit's filterHint, as the field's tooltip and placeholder
+            expect(screen.getByLabelText(label).getAttribute('title')).toContain('!');
+            expect(screen.getByLabelText(label).getAttribute('placeholder')).toContain('!');
         }
         expect(band.querySelectorAll('input')).toHaveLength(0);
     });

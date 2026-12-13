@@ -8,6 +8,17 @@ Versions before 3.0 are in the [releases](https://github.com/hobbyquaker/homemat
 
 ## [Unreleased]
 
+### Added
+
+- **Columns to choose on the Links and Events pages.** The Columns button in the table's band shows and hides columns
+  and puts them in another order (also by dragging a column label onto another); the choice is kept per table and
+  connection beside the column widths, and _Reset columns_ brings the default back. The names always stay.
+
+### Changed
+
+- **The Events page's ADDRESS and PARAM filters say their syntax in the field.** A short hint -
+  `a,b: a or b; !a hides` - is the empty field's placeholder and its tooltip. (#173, @DKathome)
+
 ### Fixed
 
 - **The links of a heating group read as in the WebUI.** The CCU names the links a heating group makes with a WebUI

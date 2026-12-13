@@ -26,7 +26,7 @@ test('an event from the interface process arrives and the filters narrow it down
 
     // The `newDevices` of the connection has no address, so narrowed to the dimmer the grid holds
     // only what this spec raises, whenever that row arrives.
-    await page.getByTestId('events-filter-address').fill(HMIP_DIMMER);
+    await page.getByLabel('Filter: ADDRESS', {exact: true}).fill(HMIP_DIMMER);
     await expect(rows).toHaveCount(0);
 
     sim.fireEvent('hmip', CHANNEL, 'STATE', true);
@@ -37,17 +37,17 @@ test('an event from the interface process arrives and the filters narrow it down
     await expect(page.getByTestId('events-table')).toContainText('RSSI_DEVICE');
 
     // Filters are plain search inputs, matched as a case-insensitive substring, no debounce.
-    await page.getByTestId('events-filter-address').fill('');
-    await page.getByTestId('events-filter-datapoint').fill('rssi');
+    await page.getByLabel('Filter: ADDRESS', {exact: true}).fill('');
+    await page.getByLabel('Filter: PARAM', {exact: true}).fill('rssi');
     await expect(rows).toHaveCount(1);
     await expect(page.getByTestId('events-table')).toContainText('RSSI_DEVICE');
 
-    await page.getByTestId('events-filter-datapoint').fill('');
-    await page.getByTestId('events-filter-address').fill(':3');
+    await page.getByLabel('Filter: PARAM', {exact: true}).fill('');
+    await page.getByLabel('Filter: ADDRESS', {exact: true}).fill(':3');
     await expect(rows).toHaveCount(1);
     await expect(page.getByTestId('events-table')).toContainText('STATE');
 
-    await page.getByTestId('events-filter-address').fill('nothing-matches-this');
+    await page.getByLabel('Filter: ADDRESS', {exact: true}).fill('nothing-matches-this');
     await expect(rows).toHaveCount(0);
 });
 
@@ -56,7 +56,7 @@ test('pausing freezes the grid and unpausing catches up', async ({page, host, si
     await expect(page.getByTestId('events-table')).toBeVisible();
 
     // Only the two STATE events, so the `newDevices` of the connection cannot blur the counting.
-    await page.getByTestId('events-filter-datapoint').fill('STATE');
+    await page.getByLabel('Filter: PARAM', {exact: true}).fill('STATE');
     const rows = page.locator('[data-row-kind="row"]');
     await expect(rows).toHaveCount(0);
 
@@ -87,10 +87,10 @@ test('a leading ! in the ADDRESS and PARAM fields of the filter row hides what m
     await page.goto(`${host.url}#/HmIP-RF/events`);
     await expect(page.getByTestId('events-table')).toBeVisible();
     const rows = page.locator('[data-row-kind="row"]');
-    const address = page.getByTestId('events-filter-address');
-    const datapoint = page.getByTestId('events-filter-datapoint');
+    const address = page.getByLabel('Filter: ADDRESS', {exact: true});
+    const datapoint = page.getByLabel('Filter: PARAM', {exact: true});
     // one field per column: the table's own filter row, no second pair of the same names in the toolbar
-    await expect(page.locator('.hmm-table-filters').getByTestId('events-filter-address')).toHaveCount(1);
+    await expect(page.locator('.hmm-table-filters').getByLabel('Filter: ADDRESS', {exact: true})).toHaveCount(1);
     await expect(page.locator('.hmm-table-band input')).toHaveCount(0);
 
     await address.fill(BOTH);
@@ -129,7 +129,7 @@ test('a device hidden from its row goes with all its channels, stays hidden and 
     await page.goto(`${host.url}#/HmIP-RF/events`);
     await expect(page.getByTestId('events-table')).toBeVisible();
     const rows = page.locator('[data-row-kind="row"]');
-    await page.getByTestId('events-filter-address').fill(BOTH);
+    await page.getByLabel('Filter: ADDRESS', {exact: true}).fill(BOTH);
     await expect(page.getByTestId('events-hidden')).toHaveCount(0);
 
     sim.fireEvent('hmip', CHANNEL, 'STATE', true);
@@ -156,7 +156,7 @@ test('a device hidden from its row goes with all its channels, stays hidden and 
     await page.reload();
     await expect(page.getByTestId(`events-hidden-${HMIP_DIMMER}`)).toBeVisible();
 
-    await page.getByTestId('events-filter-address').fill(BOTH);
+    await page.getByLabel('Filter: ADDRESS', {exact: true}).fill(BOTH);
     await page.getByTestId(`events-hidden-${HMIP_DIMMER}`).click();
     await expect(page.getByTestId('events-hidden')).toHaveCount(0);
     sim.fireEvent('hmip', CHANNEL, 'STATE', true);
@@ -167,7 +167,7 @@ test('a paused grid drops a hidden device at once, and "show all" brings every o
     await page.goto(`${host.url}#/HmIP-RF/events`);
     await expect(page.getByTestId('events-table')).toBeVisible();
     const rows = page.locator('[data-row-kind="row"]');
-    await page.getByTestId('events-filter-address').fill(BOTH);
+    await page.getByLabel('Filter: ADDRESS', {exact: true}).fill(BOTH);
 
     sim.fireEvent('hmip', CHANNEL, 'STATE', true);
     sim.fireEvent('hmip', `${HMIP_BUTTON}:1`, 'PRESS_SHORT', true);

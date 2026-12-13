@@ -80,6 +80,8 @@
             label: '',
             width: ICON_COLUMN_WIDTH,
             fixed: true,
+            // task 144: the pictures keep their place when the user arranges the columns; not offered in the menu
+            frozen: true,
             sortable: false,
             filterable: false,
             align: 'center',
@@ -89,6 +91,7 @@
             key: 'senderName',
             label: `${t('Sender')} ${t('Name')}`,
             width: 170,
+            required: true,
             // Task 47: the names and addresses of both ends carry the copy button
             copy: 'name',
             value: (link) => stores.nameOf(link.SENDER),
@@ -105,6 +108,7 @@
             label: '',
             width: ICON_COLUMN_WIDTH,
             fixed: true,
+            frozen: true,
             sortable: false,
             filterable: false,
             align: 'center',
@@ -114,6 +118,7 @@
             key: 'receiverName',
             label: `${t('Receiver')} ${t('Name')}`,
             width: 170,
+            required: true,
             copy: 'name',
             value: (link) => stores.nameOf(link.RECEIVER),
         },
@@ -224,6 +229,7 @@
             toolbarLabel={t('Links')}
             countText={t('{count} links', {}, links.length)}
             tableId="links"
+            columnChooser
             testId="links-table"
         >
             {#snippet toolbar()}

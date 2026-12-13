@@ -521,3 +521,50 @@ test('the arrow keys, Home and End edit a column filter and leave the rows alone
     await expect(filter).toBeFocused();
     await expect(table.locator('[aria-selected="true"]')).toHaveCount(0);
 });
+
+/**
+ * Task 144: the Links and Events tables let the user choose and order their columns (occulite-ui 0.9's
+ * `columnChooser`); the choice is kept with the widths, per table, over a reload, and *Reset columns* brings the
+ * app's columns back. The names cannot be hidden.
+ */
+test('the Links columns are chosen, kept over a reload and reset; the names stay (task 144)', async ({page, host}) => {
+    await page.goto(`${host.url}#/HmIP-RF/links`);
+    const table = page.getByTestId('links-table');
+    await expect(table).toBeVisible();
+    const head = (key: string) => table.locator(`.hmm-table-head .hmm-th[data-column-key="${key}"]`);
+    await expect(head('DESCRIPTION')).toHaveCount(1);
+
+    await page.getByTestId('links-table-columns').click();
+    const panel = page.getByRole('dialog', {name: 'Columns'});
+    await expect(panel).toBeVisible();
+    const line = (label: string) => panel.getByRole('listitem').filter({hasText: label});
+    await expect(line('Sender Name').getByRole('checkbox')).toBeDisabled();
+    await line('DESCRIPTION').getByRole('checkbox').uncheck();
+    await expect(head('DESCRIPTION')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+
+    await page.reload();
+    await expect(table).toBeVisible();
+    await expect(head('NAME')).toHaveCount(1);
+    await expect(head('DESCRIPTION')).toHaveCount(0);
+
+    await page.getByTestId('links-table-columns').click();
+    await page.getByTestId('links-table-columns-reset').click();
+    await expect(head('DESCRIPTION')).toHaveCount(1);
+});
+
+test('the Events table offers its columns too, the hide button stays last (task 144)', async ({page, host}) => {
+    await page.goto(`${host.url}#/HmIP-RF/events`);
+    const table = page.getByTestId('events-table');
+    await expect(table).toBeVisible();
+    await page.getByTestId('events-table-columns').click();
+    const panel = page.getByRole('dialog', {name: 'Columns'});
+    await panel.getByRole('listitem').filter({hasText: 'VALUE'}).getByRole('checkbox').uncheck();
+    const keys = await table
+        .locator('.hmm-table-head .hmm-th[data-column-key]')
+        .evaluateAll((cells) => cells.map((cell) => (cell as HTMLElement).dataset['columnKey']));
+    expect(keys).not.toContain('value');
+    expect(keys.at(-1)).toBe('hide');
+    await page.getByTestId('events-table-columns-reset').click();
+    await expect(table.locator('.hmm-table-head .hmm-th[data-column-key="value"]')).toHaveCount(1);
+});

@@ -8,6 +8,14 @@ Versions before 3.0 are in the [releases](https://github.com/hobbyquaker/homemat
 
 ## [Unreleased]
 
+### Fixed
+
+- **A hint when the HmIP server cannot read its metadata file.** Up to version 1.5.2 the HmIP server stops working with
+  its metadata when `/usr/local/etc/config/crRFD/data/metaData.conf` is empty or damaged (OpenCCU/OpenCCU-Base#505):
+  deleting an HmIP device then fails with a message about `MetadataUtil.metaData` being null, and no metadata can be
+  saved. homematic-manager cannot repair the server, but it now explains the message once per session and names the
+  repair: write `{"metaData":{}}` into that file on the CCU; no restart is needed. (#174, @Dodai)
+
 ## [4.0.0-beta.2] — 2026-12-13
 
 The third beta of version 4, a pre-release: 3.11.0 stays the current release. The beta is installed from this
@@ -89,6 +97,16 @@ It contains everything of 3.11.0 (hiding devices on the Events page, #173, @DKat
   (logic combination) and parameters the CCU has no label for are in the expert view only. A channel with parameters
   but nothing for the simple view opens straight in the expert view; "No parameter to set" is only shown for a channel
   without any.
+
+## [3.11.1] — 2026-12-19
+
+### Fixed
+
+- **A hint when the HmIP server cannot read its metadata file.** Up to version 1.5.2 the HmIP server stops working with
+  its metadata when `/usr/local/etc/config/crRFD/data/metaData.conf` is empty or damaged (OpenCCU/OpenCCU-Base#505):
+  deleting an HmIP device then fails with a message about `MetadataUtil.metaData` being null, and no metadata can be
+  saved. homematic-manager cannot repair the server, but it now explains the message once per session and names the
+  repair: write `{"metaData":{}}` into that file on the CCU; no restart is needed. (#174, @Dodai)
 
 ## [3.11.0] — 2026-12-11
 
@@ -2218,6 +2236,7 @@ effects, RGBW/dual-white, alarm panel, the ESI energy meter, door locks).
 [4.0.0-beta.2]: https://github.com/hobbyquaker/homematic-manager/compare/v4.0.0-beta.1...v4.0.0-beta.2
 [4.0.0-beta.1]: https://github.com/hobbyquaker/homematic-manager/compare/v4.0.0-beta.0...v4.0.0-beta.1
 [4.0.0-beta.0]: https://github.com/hobbyquaker/homematic-manager/compare/v3.11.0...v4.0.0-beta.0
+[3.11.1]: https://github.com/hobbyquaker/homematic-manager/compare/v3.11.0...v3.11.1
 [3.11.0]: https://github.com/hobbyquaker/homematic-manager/compare/v3.10.1...v3.11.0
 [3.10.1]: https://github.com/hobbyquaker/homematic-manager/compare/v3.10.0...v3.10.1
 [3.10.0]: https://github.com/hobbyquaker/homematic-manager/compare/v3.9.1...v3.10.0

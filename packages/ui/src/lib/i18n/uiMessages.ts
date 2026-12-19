@@ -1293,6 +1293,12 @@ export const UI_MESSAGES: MessageCatalogue = {
             de: 'macOS blockiert womöglich das lokale Netzwerk: Homematic Manager unter Systemeinstellungen → Datenschutz & Sicherheit → Lokales Netzwerk erlauben, dann die App beenden und neu starten',
             en: 'macOS may be blocking the local network: allow Homematic Manager under System Settings → Privacy & Security → Local Network, then quit and restart it',
         },
+    // B-115 (#174): the HmIP server's metadata file is empty or damaged; added once as a toast
+    'The HmIP server cannot read its metadata file /usr/local/etc/config/crRFD/data/metaData.conf (empty or damaged, a fault of the HmIP server up to version 1.5.2): until it is repaired, HmIP devices cannot be deleted and no metadata can be saved. Repair: write {"metaData":{}} into the file on the CCU (e.g. via SSH); no restart is needed':
+        {
+            de: 'Der HmIP-Server kann seine Metadaten-Datei /usr/local/etc/config/crRFD/data/metaData.conf nicht lesen (leer oder beschädigt, ein Fehler des HmIP-Servers bis Version 1.5.2): bis sie repariert ist, lassen sich HmIP-Geräte nicht löschen und keine Metadaten speichern. Abhilfe: auf der CCU (z. B. per SSH) {"metaData":{}} in die Datei schreiben; ein Neustart ist nicht nötig',
+            en: 'The HmIP server cannot read its metadata file /usr/local/etc/config/crRFD/data/metaData.conf (empty or damaged, a fault of the HmIP server up to version 1.5.2): until it is repaired, HmIP devices cannot be deleted and no metadata can be saved. Repair: write {"metaData":{}} into the file on the CCU (e.g. via SSH); no restart is needed',
+        },
     'The certificate of {url} is not trusted ({code}); it can be trusted under Names and rooms': {
         de: 'Dem Zertifikat von {url} wird nicht vertraut ({code}); unter Namen und Räume kann es vertraut werden',
         en: 'The certificate of {url} is not trusted ({code}); it can be trusted under Names and rooms',

@@ -4,6 +4,7 @@ import type {DataSource} from '@homematic-manager/core';
 
 import type {HostBridge} from '../host/types.js';
 import {I18n} from '../i18n/i18n.svelte.js';
+import {HMIP_METADATA_HINT, looksLikeHmipMetadataFault} from '../util/hmipMetadata.js';
 import {LOCAL_NETWORK_HINT, looksLikeLocalNetworkBlock} from '../util/localNetwork.js';
 
 import {AppStore, type AppStoreOptions} from './AppStore.svelte.js';
@@ -92,12 +93,15 @@ export class Stores {
     constructor(transport: Transport, options: StoresOptions = {}) {
         this.transport = transport;
         // B-91 (#169): on macOS a blocked local network reads as EHOSTUNREACH; say where to allow it.
+        // B-115 (#174): the HmIP server's null-metadata fault names a class, not its broken file.
         // `host` and `i18n` are read when a notice arrives, long after both are set below.
         this.notices = new NoticesStore(transport, {
-            hintFor: (message) =>
-                looksLikeLocalNetworkBlock(this.host.info?.platform, message)
-                    ? this.i18n.t(LOCAL_NETWORK_HINT)
-                    : undefined,
+            hintFor: (message) => {
+                if (looksLikeLocalNetworkBlock(this.host.info?.platform, message)) {
+                    return this.i18n.t(LOCAL_NETWORK_HINT);
+                }
+                return looksLikeHmipMetadataFault(message) ? this.i18n.t(HMIP_METADATA_HINT) : undefined;
+            },
         });
         this.app = new AppStore(transport, this.notices, options);
         this.i18n = new I18n(this.app.language);

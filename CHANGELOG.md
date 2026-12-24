@@ -8,6 +8,13 @@ Versions before 3.0 are in the [releases](https://github.com/hobbyquaker/homemat
 
 ## [Unreleased]
 
+### Fixed
+
+- **The addon on openccu-lite keeps working when the system service restarts.** The system issues the addon a new
+  access token at each of its starts; the addon read its token once and, refused after such a restart, stayed without
+  interfaces and events until it was restarted itself ("refuses the API token: pair this application with it
+  again"). It now reads the token again and reconnects within seconds.
+
 ## [4.0.0] — 2026-12-24
 
 Version 4 is the current release and replaces 3.11.1: the desktop app and the CCU addon offer it as an update, also

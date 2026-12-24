@@ -36,6 +36,7 @@ import {
     datapointRef,
     parseRef,
     type DeviceDescription as LiteDeviceDescription,
+    type AuthProvider,
     type InterfaceInfo,
     type Options as OccuLiteOptions,
     type Transport,
@@ -83,6 +84,14 @@ export interface LiteInterfacesOptions {
     readonly baseUrl: string;
     /** The profile's API token (`metaToken`); paired, or made on the system's API tokens page. */
     readonly token: string;
+    /**
+     * B-116: where the token comes from on the system itself - the addon's own token file, which
+     * occulited mints anew at every one of its starts. Given, the client reads the file again after
+     * a 401 and a refused connect is tried again on the retry schedule (the file may be rewritten a
+     * moment later), instead of being final as a pasted token's refusal is. `token` is then only
+     * what was read at connect.
+     */
+    readonly auth?: AuthProvider;
     /** The transport with the profile's certificate trust (`systemTransport`). */
     readonly transport: Transport;
     /** What the stream's events become - the same handler the callback servers feed. */
@@ -503,7 +512,7 @@ export class LiteInterfaces implements Interfaces {
         };
         const options: OccuLiteOptions = {
             url: this.#options.baseUrl,
-            auth: {token: this.#options.token},
+            auth: this.#options.auth ?? {token: this.#options.token},
             // occulite-client B-3: a paired token names its tier (rpc:admin), and the client would
             // take it for names-only; the transport spells the tier's rpc:read out for it
             transport: tierAwareTransport(this.#options.transport),
@@ -691,8 +700,14 @@ export class LiteInterfaces implements Interfaces {
         let unreachable = false;
         switch (code) {
             case 'unauthenticated':
-                text = `the openccu-lite system at ${this.#options.baseUrl} refuses the API token: pair this application with it again, or check the token`;
-                retry = false;
+                if (this.#options.auth === undefined) {
+                    text = `the openccu-lite system at ${this.#options.baseUrl} refuses the API token: pair this application with it again, or check the token`;
+                    retry = false;
+                } else {
+                    // B-116: the addon's own token, which the system mints anew at each of its
+                    // starts - the next attempt reads the file again
+                    text = `the openccu-lite system at ${this.#options.baseUrl} refuses the addon's API token (the system restarted?): it is read again and tried once more`;
+                }
                 break;
             case 'certificate':
                 text = `the certificate of ${this.#options.baseUrl} is not trusted: ${message}`;
@@ -756,6 +771,14 @@ export class LiteInterfaces implements Interfaces {
                 }
                 break;
             case 'offline': {
+                if (this.#options.auth !== undefined) {
+                    // B-116: the client read the token file again and was still refused - the
+                    // system is minting it right now, or minted none: a fresh connect on the
+                    // retry schedule, which reads the file once more
+                    this.#ready = false;
+                    this.#noteFailure(new OccuLiteError('unauthenticated', 'the event stream was refused'));
+                    break;
+                }
                 const message = `the openccu-lite system at ${this.#options.baseUrl} refuses the API token: pair this application with it again, or check the token`;
                 for (const entry of this.#entries.values()) {
                     this.#update(entry, {connected: false, error: message, reconnecting: false, waiting: false});

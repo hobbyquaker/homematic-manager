@@ -369,6 +369,30 @@ describe('the addon on an openccu-lite system (task 107)', () => {
         expect(await h.backend.request('devices.list', 'Logic')).toHaveLength(3);
     });
 
+    it("reads the addon's token file again after the system minted a new one at its restart (B-116)", async () => {
+        await fs.writeFile(path.join(tokenDir, 'hmm.api'), 'olt_test\n');
+        const h = await openOnSystem();
+        await h.backend.request('config.set', localConnection() as never);
+        await until(() => h.events.some((event) => event.name === 'devices.changed'));
+        const opened = fake.streamsOpened;
+
+        // occulited restarts: every addon's token minted anew, its file rewritten, the streams ended
+        fake.opts.token = 'olt_restarted';
+        await fs.writeFile(path.join(tokenDir, 'hmm.api'), 'olt_restarted\n');
+        fake.dropStreams();
+        await until(() => fake.streamsOpened > opened);
+        const states = await h.backend.request('interfaces.list');
+        expect(states.map((state) => [state.name, state.connected, state.error])).toEqual([
+            ['HmIP-RF', true, undefined],
+            ['BidCos-RF', true, undefined],
+        ]);
+        const errors = h.events
+            .filter((event) => event.name === 'notice')
+            .map((event) => event.payload as {level: string; message: string})
+            .filter((notice) => notice.level === 'error');
+        expect(errors).toEqual([]);
+    });
+
     it("answers the system's times on the system itself, as on a remote connection (task 68)", async () => {
         await fake.stop();
         fake = new FakeBox({

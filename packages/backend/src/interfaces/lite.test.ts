@@ -317,6 +317,70 @@ describe('LiteInterfaces', () => {
         expect(h.lite.isConnected('HmIP-RF')).toBe(true);
     });
 
+    describe("the addon's own token file (B-116)", () => {
+        /** The token file as occulite-client reads it: whatever `current` holds at the moment. */
+        function file(initial: string): {current: string; auth: NonNullable<LiteInterfacesOptions['auth']>} {
+            const state = {
+                current: initial,
+                auth: {resolve: () => ({token: state.current, credential: 'addon' as const})},
+            };
+            return state;
+        }
+
+        it('reads the file again when the system restarted with a new token, and goes on', async () => {
+            const fake = await box();
+            const tokens = file('t');
+            const h = open(fake.url, {auth: tokens.auth});
+            await h.lite.start();
+            expect(h.lite.isConnected('HmIP-RF')).toBe(true);
+            const opened = fake.streamsOpened;
+
+            // occulited's restart: a token minted anew, the file rewritten, every stream ended
+            fake.opts.token = 't2';
+            tokens.current = 't2';
+            fake.dropStreams();
+            await until(() => fake.streamsOpened > opened && h.lite.isConnected('HmIP-RF'));
+            fake.event('HmIP-RF', '000A1B2C3D4E5F:3', 'STATE', true);
+            await until(() => h.handler.events.length > 0);
+            expect(h.notices.filter(([level]) => level === 'error')).toEqual([]);
+        });
+
+        it('tries a refused token again on the retry schedule, reading the file each time', async () => {
+            const fake = await box();
+            const tokens = file('stale');
+            const h = open(fake.url, {auth: tokens.auth});
+            await h.lite.start();
+            for (const state of h.lite.states()) {
+                expect(state.connected).toBe(false);
+                expect(state.error).toMatch(/refuses the addon's API token/);
+            }
+            expect(h.notices.filter(([level]) => level === 'error')).toEqual([]);
+            expect(h.notices.filter(([level]) => level === 'warn')).toHaveLength(1);
+
+            // the system wrote the new token a moment later
+            tokens.current = 't';
+            await until(() => h.lite.isConnected('HmIP-RF'));
+        });
+
+        it('opens again when the stream stays refused after the file was read again', async () => {
+            const fake = await box();
+            const tokens = file('t');
+            const h = open(fake.url, {auth: tokens.auth});
+            await h.lite.start();
+            expect(h.lite.isConnected('HmIP-RF')).toBe(true);
+
+            // the stream is refused and the file still holds the old token: the client goes offline
+            fake.opts.token = 't3';
+            fake.dropStreams();
+            await until(() => h.lite.states().every((state) => !state.connected));
+            expect(h.lite.states()[0]?.error).toMatch(/refuses the addon's API token/);
+            expect(h.notices.filter(([level]) => level === 'error')).toEqual([]);
+
+            tokens.current = 't3';
+            await until(() => h.lite.isConnected('HmIP-RF'), 4000);
+        });
+    });
+
     it('reads names only with a token that lacks rpc:read, and says so', async () => {
         const fake = await box({scopes: ['meta:read']});
         const h = open(fake.url);

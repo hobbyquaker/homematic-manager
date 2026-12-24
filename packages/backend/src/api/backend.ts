@@ -921,6 +921,9 @@ export class Backend {
                   // on the system: the loopback lighttpd (or `metaUrl`, the integration tests' door)
                   baseUrl: localLite ? metaBaseUrl(connection) : (liteProbe?.baseUrl ?? hostBaseUrl(connection)),
                   token,
+                  // B-116: on the system the token is the addon's own, minted anew at every start of
+                  // occulited - the client reads its file again after a 401 rather than giving up
+                  ...(localLite ? {auth: this.#addonAuth()} : {}),
                   transport: transportFor({
                       fetch: this.#options.metaOptions?.fetch,
                       trust: connection.systemTrust,
@@ -1035,12 +1038,17 @@ export class Backend {
 
     /** Task 107: the addon's own API token on openccu-lite, or `undefined` everywhere else. */
     async #readAddonToken(): Promise<string | undefined> {
-        const found = await nodeAuth(
-            {addon: this.#options.addonId ?? ADDON_ID},
-            this.#options.addonTokenDir === undefined ? {} : {addonTokenDir: this.#options.addonTokenDir},
-        ).resolve('start');
+        const found = await this.#addonAuth().resolve('start');
         const token = found.token?.trim() ?? '';
         return token === '' ? undefined : token;
+    }
+
+    /** Task 107, B-116: the addon's token file as occulite-client reads it, at connect and after a 401. */
+    #addonAuth(): ReturnType<typeof nodeAuth> {
+        return nodeAuth(
+            {addon: this.#options.addonId ?? ADDON_ID},
+            this.#options.addonTokenDir === undefined ? {} : {addonTokenDir: this.#options.addonTokenDir},
+        );
     }
 
     /**

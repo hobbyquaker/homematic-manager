@@ -8,8 +8,38 @@ Versions before 3.0 are in the [releases](https://github.com/hobbyquaker/homemat
 
 ## [Unreleased]
 
+## [4.0.0] — 2026-12-24
+
+Version 4 is the current release and replaces 3.11.1: the desktop app and the CCU addon offer it as an update, also
+to an installed 4.0 beta, `npm install -g homematic-manager` installs it, and the Docker image's `latest` is 4.0.0.
+Its code is that of 4.0.0-beta.2 plus the fix of 3.11.1. What it brings over 3.11 is summed up below; the details are
+in the sections of the three betas.
+
+### Changed
+
+- **The device data and the easymode engine come from the package `homematic-device-config`**, which
+  homematic-manager shares with the openccu-lite addon lite-addon-devices: the profiles, forms, translations and the
+  logic that works on them are maintained in one place, and both tools show a device the same way.
+- **New parameter dialogs.** The simple view of a MASTER paramset, the device editors (week profiles, durations,
+  option lists, blind calibration, signal modes) and the profiles of a link are drawn by the components of
+  `homematic-device-config`. The profiles of a link are cards under a one-line summary of what the link does; a time
+  the CCU offers as "enter value" is typed in seconds; a paramset the CCU has no form for shows its labelled
+  parameters in the simple view; the technical parameter name stays beside its label, and every parameter is in the
+  expert view as before.
+- **Blind, shutter and slat levels can be typed**, and HmIP levels are shown and typed in whole percent.
+- **The Events page** has one ADDRESS and one PARAM filter, in the table's filter row, with the comma-separated terms
+  and the leading `!` of 3.11.0 and a short hint of that syntax in the field. (#173, @DKathome)
+- **The links of a heating group read as in the WebUI** ("Verknüpfung durch Gruppe 1", "Connection by group 1")
+  instead of the CCU's text key; the stored text stays in the tooltip and is written back unchanged.
+
+### Added
+
+- **Columns to choose on the Links and Events pages**: show, hide and reorder them; the choice is kept per table and
+  connection.
+
 ### Fixed
 
+- **The Events page lists every event once**, also after switching between interfaces.
 - **A hint when the HmIP server cannot read its metadata file.** Up to version 1.5.2 the HmIP server stops working with
   its metadata when `/usr/local/etc/config/crRFD/data/metaData.conf` is empty or damaged (OpenCCU/OpenCCU-Base#505):
   deleting an HmIP device then fails with a message about `MetadataUtil.metaData` being null, and no metadata can be
@@ -2233,6 +2263,7 @@ XML-RPC on `/RPC3` of port 2121, so a user-defined interface reaches it, but no 
 available to verify that against]; and the extended set of device-specific editors (universal light
 effects, RGBW/dual-white, alarm panel, the ESI energy meter, door locks).
 
+[4.0.0]: https://github.com/hobbyquaker/homematic-manager/compare/v3.11.1...v4.0.0
 [4.0.0-beta.2]: https://github.com/hobbyquaker/homematic-manager/compare/v4.0.0-beta.1...v4.0.0-beta.2
 [4.0.0-beta.1]: https://github.com/hobbyquaker/homematic-manager/compare/v4.0.0-beta.0...v4.0.0-beta.1
 [4.0.0-beta.0]: https://github.com/hobbyquaker/homematic-manager/compare/v3.11.0...v4.0.0-beta.0

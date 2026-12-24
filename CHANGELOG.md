@@ -8,6 +8,8 @@ Versions before 3.0 are in the [releases](https://github.com/hobbyquaker/homemat
 
 ## [Unreleased]
 
+## [4.0.1] — 2026-12-24
+
 ### Fixed
 
 - **The addon on openccu-lite keeps working when the system service restarts.** The system issues the addon a new
@@ -2270,6 +2272,7 @@ XML-RPC on `/RPC3` of port 2121, so a user-defined interface reaches it, but no 
 available to verify that against]; and the extended set of device-specific editors (universal light
 effects, RGBW/dual-white, alarm panel, the ESI energy meter, door locks).
 
+[4.0.1]: https://github.com/hobbyquaker/homematic-manager/compare/v4.0.0...v4.0.1
 [4.0.0]: https://github.com/hobbyquaker/homematic-manager/compare/v3.11.1...v4.0.0
 [4.0.0-beta.2]: https://github.com/hobbyquaker/homematic-manager/compare/v4.0.0-beta.1...v4.0.0-beta.2
 [4.0.0-beta.1]: https://github.com/hobbyquaker/homematic-manager/compare/v4.0.0-beta.0...v4.0.0-beta.1

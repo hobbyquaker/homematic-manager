@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import {FakeBox} from 'occulite-client/testing';
-import {afterEach, beforeEach, describe, expect, it} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import type {ApiEventName, PairingState} from '@homematic-manager/core';
 
@@ -381,11 +381,14 @@ describe('the addon on an openccu-lite system (task 107)', () => {
         await fs.writeFile(path.join(tokenDir, 'hmm.api'), 'olt_restarted\n');
         fake.dropStreams();
         await until(() => fake.streamsOpened > opened);
-        const states = await h.backend.request('interfaces.list');
-        expect(states.map((state) => [state.name, state.connected, state.error])).toEqual([
-            ['HmIP-RF', true, undefined],
-            ['BidCos-RF', true, undefined],
-        ]);
+        // the stream is open a moment before the backend has read it as such
+        await vi.waitFor(async () => {
+            const states = await h.backend.request('interfaces.list');
+            expect(states.map((state) => [state.name, state.connected, state.error])).toEqual([
+                ['HmIP-RF', true, undefined],
+                ['BidCos-RF', true, undefined],
+            ]);
+        });
         const errors = h.events
             .filter((event) => event.name === 'notice')
             .map((event) => event.payload as {level: string; message: string})

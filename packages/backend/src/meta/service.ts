@@ -22,6 +22,7 @@ import path from 'node:path';
 import {
     makeRef,
     parseRef,
+    planAssignment,
     slugId,
     summarise,
     type ConnectionConfig,
@@ -86,6 +87,8 @@ export interface MetaServiceOptions {
     readonly names: NameStore;
     /** Which interface a device or channel address belongs to, from the device caches. */
     readonly interfaceOf: (address: string) => string | undefined;
+    /** The addresses of a device's channels as the interface reports them; empty when it is not known. */
+    readonly channelsOf?: (interfaceName: string, device: string) => readonly string[];
     /**
      * The ReGa of this connection, when it is switched on; absent otherwise. `auto` picks it when
      * there is no box and it answered, `rega` insists on it.
@@ -407,7 +410,7 @@ export class MetaService {
         await this.#provider.setNames(named);
     }
 
-    async setMembership(entries: readonly {ref: string; paths: readonly string[]}[]): Promise<void> {
+    async setMembership(entries: readonly MetaMembershipEntry[]): Promise<void> {
         await this.#provider.setMembership(entries);
     }
 
@@ -417,30 +420,52 @@ export class MetaService {
      * One revision for the whole selection - the store is asked once with the complete membership
      * of every object, not once per object, so a consumer of the change stream sees one change and
      * the box writes its file once.
+     *
+     * A device row stands for its channels (B-117, `planAssignment` in core): the store never invents
+     * objects, but it does hold metadata about an address the interface reports, so a channel without
+     * an entry gets one here, with the name the application already shows.
      */
     async assign(refs: readonly string[], nodePath: string, on: boolean): Promise<void> {
+        if (this.#provider.kind === 'rega') {
+            await this.#assignRega(refs, nodePath, on);
+            return;
+        }
+        const entries = planAssignment(this.#provider.document().objects, refs, nodePath, on, (ref) =>
+            this.#channelsOf(ref),
+        );
+        await this.setMembership(
+            entries.map(({ref, paths, isNew}) => ({ref, paths, ...(isNew ? {name: this.#shownName(ref)} : {})})),
+        );
+    }
+
+    /** A device's channels as its interface reports them, as refs. */
+    #channelsOf(ref: string): string[] {
+        const parsed = parseRef(ref);
+        if (parsed === undefined) {
+            return [];
+        }
+        const channels = this.#options.channelsOf?.(parsed.interfaceName, parsed.address) ?? [];
+        return channels.map((address) => makeRef(parsed.interfaceName, address));
+    }
+
+    #shownName(ref: string): string {
+        const parsed = parseRef(ref);
+        return (parsed ? this.#options.names.get(parsed.address) : undefined) ?? parsed?.address ?? ref;
+    }
+
+    async #assignRega(refs: readonly string[], nodePath: string, on: boolean): Promise<void> {
         const document = this.#provider.document();
         const entries: MetaMembershipEntry[] = [];
-        for (const ref of this.#provider.kind === 'rega' ? channelsOfDevices(refs, document) : refs) {
+        for (const ref of channelsOfDevices(refs, document)) {
             const object = document.objects[ref];
             const current = object?.enums ?? [];
-            const has = current.includes(nodePath);
-            if (has === on) {
-                continue;
-            }
-            const paths = on ? [...current, nodePath] : current.filter((path) => path !== nodePath);
-            if (object === undefined && !on) {
+            if (current.includes(nodePath) === on || (object === undefined && !on)) {
                 continue;
             }
             if (object === undefined) {
-                // the store never invents objects, but it does hold metadata about an address the
-                // interface reports; a channel that has no entry yet gets one with the name the
-                // application already shows
-                const parsed = parseRef(ref);
-                const name = (parsed ? this.#options.names.get(parsed.address) : undefined) ?? parsed?.address ?? ref;
-                await this.#provider.setNames([{ref, name}]);
+                await this.#provider.setNames([{ref, name: this.#shownName(ref)}]);
             }
-            entries.push({ref, paths});
+            entries.push({ref, paths: on ? [...current, nodePath] : current.filter((path) => path !== nodePath)});
         }
         await this.setMembership(entries);
     }
@@ -681,7 +706,6 @@ export class MetaService {
     }
 }
 
-/** The ids already taken among the siblings a new node would join. */
 /**
  * The refs an assignment on ReGa works on: a device is replaced by its channels, `:0` aside.
  *
@@ -706,6 +730,7 @@ function channelsOfDevices(refs: readonly string[], document: MetaDocument): str
     return [...result];
 }
 
+/** The ids already taken among the siblings a new node would join. */
 function siblingIds(definition: MetaEnum, parent: string | null | undefined, enumId: string): string[] {
     if (parent === null || parent === undefined || parent === enumId) {
         return definition.tree.map((node) => node.id);

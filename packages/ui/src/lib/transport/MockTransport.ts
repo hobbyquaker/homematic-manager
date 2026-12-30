@@ -11,7 +11,16 @@ import type {
     MetaState,
     Transport,
 } from '@homematic-manager/core';
-import {findNode, MetaStore, parseDocument, parsePath, slugId, summarise} from '@homematic-manager/core';
+import {
+    findNode,
+    MetaStore,
+    parseDocument,
+    parsePath,
+    parseRef,
+    planAssignment,
+    slugId,
+    summarise,
+} from '@homematic-manager/core';
 
 import {
     DEMO_BIDCOS_INTERFACES,
@@ -53,6 +62,17 @@ export interface MockTransportOptions {
     readonly connected?: boolean;
     /** Register the demo fixture's answers. Off by default so a test starts from nothing. */
     readonly demo?: boolean;
+}
+
+/** The refs of a demo device's channels, from the demo's device list. */
+function demoChannelRefs(ref: string): string[] {
+    const parsed = parseRef(ref);
+    if (parsed === undefined || !isDemoInterface(parsed.interfaceName)) {
+        return [];
+    }
+    return DEMO_DEVICES[parsed.interfaceName]
+        .filter((entry) => entry.PARENT === parsed.address)
+        .map((entry) => `${parsed.interfaceName}.${entry.ADDRESS}`);
 }
 
 /**
@@ -438,16 +458,15 @@ export class MockTransport implements Transport {
         });
         this.respond('meta.assign', (refs, path, on) => {
             const sets: Record<string, {name?: string; enums: string[]}> = {};
-            for (const ref of refs) {
-                const current = store.find(ref);
-                const paths = current?.enums ?? [];
-                const has = paths.includes(path);
-                if (has === on) {
-                    continue;
-                }
-                const next = on ? [...paths, path] : paths.filter((entry) => entry !== path);
+            for (const {ref, paths, isNew} of planAssignment(
+                store.document().objects,
+                refs,
+                path,
+                on,
+                demoChannelRefs,
+            )) {
                 const address = ref.slice(ref.indexOf('.') + 1);
-                sets[ref] = current ? {enums: next} : {name: DEMO_NAMES[address] ?? address, enums: next};
+                sets[ref] = {...(isNew ? {name: DEMO_NAMES[address] ?? address} : {}), enums: [...paths]};
             }
             store.bulk(sets);
             changed();

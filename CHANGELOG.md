@@ -8,6 +8,15 @@ Versions before 3.0 are in the [releases](https://github.com/hobbyquaker/homemat
 
 ## [Unreleased]
 
+### Fixed
+
+- **openccu-lite: a room or function assigned to a device row goes to the device's channels**, as on a CCU, also to
+  those without a name of their own. It used to reach the device alone, so Control showed an empty room. Taking the
+  device out of a room takes out the device and all of its channels. (FernetMenta, ioBroker forum)
+- **Rooms and functions stored at a device by earlier versions keep working:** the device list shows them on the
+  device's channels as well, and taking a single channel out leaves the other channels in the room. A device row lists
+  its own rooms and those of its channels.
+
 ## [4.0.1] — 2026-12-24
 
 ### Fixed

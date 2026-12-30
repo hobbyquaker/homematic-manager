@@ -93,9 +93,12 @@ export class LocalMetaProvider implements MetadataProvider {
     }
 
     async setMembership(entries: readonly MetaMembershipEntry[]): Promise<void> {
-        const sets: Record<string, {enums: readonly string[]}> = {};
+        const sets: Record<string, {name?: string; enums: readonly string[]}> = {};
         for (const entry of entries) {
-            sets[entry.ref] = {enums: entry.paths};
+            sets[entry.ref] = {
+                ...(entry.name === undefined ? {} : {name: entry.name}),
+                enums: entry.paths,
+            };
         }
         await this.#apply(() => this.#store.bulk(sets).changed);
     }

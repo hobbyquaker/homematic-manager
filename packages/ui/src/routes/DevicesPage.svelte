@@ -53,11 +53,11 @@
         type ServiceMark,
     } from '../lib/util/deviceGrid.js';
     import {
+        channelNames,
         channelVisible,
         deviceMatches,
         deviceNames,
         indentedLabel,
-        namesOf,
         type TaxonomyId,
     } from '../lib/util/taxonomy.js';
     import type {AssignTarget} from '../lib/util/assignment.js';
@@ -334,11 +334,11 @@
         return stores.devices.channels(interfaceName, device.ADDRESS).map((channel) => viewOf(channel.ADDRESS));
     }
 
-    /** What the grid prints: the leaf names, and for a device without its own the channels' union. */
+    /** What the grid prints: the leaf names, for a device its own and its channels', for a channel its device's too. */
     function taxonomyText(row: DeviceDescription, enumId: TaxonomyId): string {
         const names = isDeviceAddress(row.ADDRESS)
             ? deviceNames(viewOf(row.ADDRESS), channelViewsOf(row), enumId)
-            : namesOf(viewOf(row.ADDRESS), enumId);
+            : channelNames(refOf(row.ADDRESS), viewOf(row.ADDRESS), viewOf(row.PARENT ?? ''), enumId);
         return names.join(', ');
     }
 

@@ -25,6 +25,8 @@ export interface MetaNameEntry {
 export interface MetaMembershipEntry {
     readonly ref: string;
     readonly paths: readonly string[];
+    /** For an object the store does not hold yet: created with this name in the same write (not on ReGa). */
+    readonly name?: string;
 }
 
 export interface MetaProviderEvents {

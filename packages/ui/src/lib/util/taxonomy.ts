@@ -9,7 +9,14 @@
  * has already put into tree order.
  */
 
-import {flattenEnum, pathMatches, type FlatNode, type MetaEnum, type MetaObjectView} from '@homematic-manager/core';
+import {
+    flattenEnum,
+    inheritsFrom,
+    pathMatches,
+    type FlatNode,
+    type MetaEnum,
+    type MetaObjectView,
+} from '@homematic-manager/core';
 
 /** The two taxonomies the grid has columns for. Any other enum is reachable through the dialog only. */
 export type TaxonomyId = 'room' | 'function';
@@ -91,20 +98,16 @@ export function namesOf(view: MetaObjectView | undefined, enumId: TaxonomyId): r
 }
 
 /**
- * What the grid prints for a device: its own memberships, and where it has none the union of its
- * channels' - a device whose channels sit in three rooms says so in its row, without repetition and
- * in the order the channels come.
+ * What the grid prints for a device: its own memberships and the union of its channels' - a device
+ * whose channels sit in three rooms says so in its row, without repetition and in the order the
+ * channels come.
  */
 export function deviceNames(
     device: MetaObjectView | undefined,
     channels: readonly (MetaObjectView | undefined)[],
     enumId: TaxonomyId,
 ): string[] {
-    const own = namesOf(device, enumId);
-    if (own.length > 0) {
-        return [...own];
-    }
-    const names: string[] = [];
+    const names: string[] = [...namesOf(device, enumId)];
     for (const channel of channels) {
         for (const name of namesOf(channel, enumId)) {
             if (!names.includes(name)) {
@@ -113,6 +116,20 @@ export function deviceNames(
         }
     }
     return names;
+}
+
+/**
+ * What the grid prints for a channel: its device's memberships, which count for every channel but
+ * `:0` (B-117), and its own.
+ */
+export function channelNames(
+    ref: string,
+    channel: MetaObjectView | undefined,
+    device: MetaObjectView | undefined,
+    enumId: TaxonomyId,
+): string[] {
+    const inherited = inheritsFrom(ref) === undefined ? [] : namesOf(device, enumId);
+    return [...new Set([...inherited, ...namesOf(channel, enumId)])];
 }
 
 /**

@@ -11,7 +11,16 @@ import path from 'node:path';
 import {startForTest, type TestHost} from 'homematic-manager';
 import type {Page} from '@playwright/test';
 
-import {BIDCOS_SWITCH, HMIP_BUTTON, HMIP_DIMMER, SIMULATOR_FIXTURE, expect, simulatorReady, test} from './fixtures.js';
+import {
+    BIDCOS_SWITCH,
+    HMIP_BUTTON,
+    HMIP_DIMMER,
+    HMIP_DIMMER_OTHER_FIRMWARE,
+    SIMULATOR_FIXTURE,
+    expect,
+    simulatorReady,
+    test,
+} from './fixtures.js';
 
 test.beforeAll(async () => {
     test.skip(!(await simulatorReady()), 'hm-simulator is not installed');
@@ -88,9 +97,9 @@ interface Stack {
 }
 
 /** The e2e fixture's stack with a profile whose store holds the rooms above. */
-async function startWithRooms(): Promise<Stack> {
+async function startWithRooms(document: unknown = seededDocument()): Promise<Stack> {
     const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'hmm-e2e-assign-'));
-    await fs.writeFile(path.join(dataDir, 'meta.json'), `${JSON.stringify(seededDocument(), null, 2)}\n`);
+    await fs.writeFile(path.join(dataDir, 'meta.json'), `${JSON.stringify(document, null, 2)}\n`);
     const host = await startForTest({
         simulator: true,
         simulatorOptions: structuredClone(SIMULATOR_FIXTURE),
@@ -101,10 +110,10 @@ async function startWithRooms(): Promise<Stack> {
         host,
         dataDir,
         memberships: async (ref) => {
-            const document = JSON.parse(await fs.readFile(path.join(dataDir, 'meta.json'), 'utf8')) as {
+            const stored = JSON.parse(await fs.readFile(path.join(dataDir, 'meta.json'), 'utf8')) as {
                 objects: Record<string, {enums: string[]} | undefined>;
             };
-            return [...(document.objects[ref]?.enums ?? [])].sort();
+            return [...(stored.objects[ref]?.enums ?? [])].sort();
         },
         close: async () => {
             await host.close();
@@ -233,10 +242,11 @@ test('shows a mixed multi-selection as indeterminate and saves only what was cha
         await expect(page.getByTestId('assign-dialog')).not.toHaveAttribute('open');
 
         // the dimmer's channel was already in r01, so only the button went in; r03 and r05 are as they were
-        await expect.poll(() => stack.memberships(DIMMER_CHANNEL)).toEqual(['room/r01', 'room/r05']);
-        expect(await stack.memberships(BUTTON_CHANNEL)).toEqual(['room/r03']);
-        expect(await stack.memberships(`HmIP-RF.${HMIP_BUTTON}`)).toEqual(['room/r01', 'room/r10']);
-        expect(await stack.memberships(`HmIP-RF.${HMIP_DIMMER}`)).toEqual(['room/r10']);
+        await expect.poll(() => stack.memberships(DIMMER_CHANNEL)).toEqual(['room/r01', 'room/r05', 'room/r10']);
+        // - into the channels, never the device itself (B-117)
+        expect(await stack.memberships(BUTTON_CHANNEL)).toEqual(['room/r01', 'room/r03', 'room/r10']);
+        expect(await stack.memberships(`HmIP-RF.${HMIP_BUTTON}`)).toEqual([]);
+        expect(await stack.memberships(`HmIP-RF.${HMIP_DIMMER}`)).toEqual([]);
 
         // and the dialog, opened again on the same two rows, says the same
         await open();
@@ -246,6 +256,52 @@ test('shows a mixed multi-selection as indeterminate and saves only what was cha
             'room/r05': 'mixed',
             'room/r10': 'on',
         });
+    } finally {
+        await stack.close();
+    }
+});
+
+test('a device row stands for its channels: assigned, shown, and what an older version stored (B-117)', async ({
+    page,
+}) => {
+    const document = seededDocument() as {objects: Record<string, unknown>};
+    // the dimmer as 4.0.1 left it: in a room itself, its channel unknown to the store; the other one bare
+    const other = `HmIP-RF.${HMIP_DIMMER_OTHER_FIRMWARE}`;
+    document.objects = {[`HmIP-RF.${HMIP_DIMMER}`]: {name: 'Dimmer', enums: ['room/r02'], meta: {}}};
+    const stack = await startWithRooms(document);
+    try {
+        await page.goto(`${stack.host.url}#/HmIP-RF/devices`);
+        const table = page.getByTestId('devices-table');
+        const rooms = (address: string) => table.locator(`[data-row-id="${address}"] [data-column-key="rooms"]`);
+        const dialog = page.getByTestId('assign-dialog');
+        for (const address of [HMIP_DIMMER, HMIP_DIMMER_OTHER_FIRMWARE]) {
+            await table.locator(`[data-row-id="${address}"]`).getByRole('button', {name: 'Expand row'}).click();
+        }
+        // the device's room is its channel's as well, and not the maintenance channel's
+        await expect(rooms(HMIP_DIMMER)).toHaveText(ROOM_NAMES[1]!);
+        await expect(rooms(`${HMIP_DIMMER}:3`)).toHaveText(ROOM_NAMES[1]!);
+        await expect(rooms(`${HMIP_DIMMER}:0`)).toHaveText('');
+
+        // the bare device: the room goes into its channel
+        await rooms(HMIP_DIMMER_OTHER_FIRMWARE).dispatchEvent('dblclick');
+        await expect(dialog).toHaveAttribute('open', '');
+        await assignRow(page, 'room/r07').getByTestId('assign-check').click();
+        await dialog.getByTestId('assign-apply').click();
+        await expect(dialog).not.toHaveAttribute('open');
+        await expect(rooms(`${HMIP_DIMMER_OTHER_FIRMWARE}:3`)).toHaveText(ROOM_NAMES[6]!);
+        await expect(rooms(HMIP_DIMMER_OTHER_FIRMWARE)).toHaveText(ROOM_NAMES[6]!);
+        await expect.poll(() => stack.memberships(`${other}:3`)).toEqual(['room/r07']);
+        expect(await stack.memberships(other)).toEqual([]);
+
+        // the old one: its channel is in the room, and leaving it ends the device's membership
+        await rooms(`${HMIP_DIMMER}:3`).dblclick();
+        await expect(dialog).toHaveAttribute('open', '');
+        await expect(assignRow(page, 'room/r02')).toHaveAttribute('data-state', 'on');
+        await assignRow(page, 'room/r02').getByTestId('assign-check').click();
+        await dialog.getByTestId('assign-apply').click();
+        await expect(dialog).not.toHaveAttribute('open');
+        await expect(rooms(HMIP_DIMMER)).toHaveText('');
+        await expect.poll(() => stack.memberships(`HmIP-RF.${HMIP_DIMMER}`)).toEqual([]);
     } finally {
         await stack.close();
     }

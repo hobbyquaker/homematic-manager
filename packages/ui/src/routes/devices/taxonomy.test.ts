@@ -207,7 +207,7 @@ describe('assigning the selection', () => {
         expect(assignCalls(transport)).toEqual([
             [['BidCos-RF.KEQ0345678', 'BidCos-RF.LEQ0456789'], 'room/aussen', true],
         ]);
-        await waitFor(() => expect(taxonomyCells('KEQ0345678').rooms).toBe('Außen'));
+        await waitFor(() => expect(taxonomyCells('KEQ0345678').rooms).toBe('Bad, Außen'));
     });
 
     it('takes the selection out of a function again', async () => {

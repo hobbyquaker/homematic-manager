@@ -1138,6 +1138,11 @@ export class Backend {
                 cacheDir: this.#config.cacheDir,
                 names: this.#caches.names,
                 interfaceOf: (address) => this.#interfaceOf(address),
+                channelsOf: (interfaceName, device) =>
+                    this.#caches.devices
+                        .list(interfaceName)
+                        .filter((entry) => entry.PARENT === device)
+                        .map((entry) => entry.ADDRESS),
                 hostProbe,
                 // task 27: ReGa as the store of rooms and functions on a CCU. Read through the
                 // service that is current at call time - a reconnect replaces it. Off by the

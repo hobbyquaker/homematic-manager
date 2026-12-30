@@ -1,0 +1,114 @@
+{
+  "title": "A device's own assignment stands for its channels where they are read; the store keeps it as written: it expands nothing, a query finds the device alone, and one bulk write turns it into its channels' own (occulited B-279)",
+  "start": "empty",
+  "ops": [
+    {
+      "op": "node.create",
+      "enum": "room",
+      "parent": null,
+      "id": "flur",
+      "name": "Flur",
+      "expect": {
+        "ok": true,
+        "revision": 1
+      }
+    },
+    {
+      "op": "object.set",
+      "ref": "HmIP-RF.000FA1",
+      "body": {
+        "name": "Lampe Flur",
+        "enums": [
+          "room/flur"
+        ]
+      },
+      "expect": {
+        "ok": true,
+        "revision": 2
+      }
+    },
+    {
+      "op": "object.get",
+      "ref": "HmIP-RF.000FA1:3",
+      "expect": {
+        "error": "unknown-object"
+      }
+    },
+    {
+      "op": "objects.query",
+      "enum": "room/flur",
+      "expect": {
+        "refs": [
+          "HmIP-RF.000FA1"
+        ]
+      }
+    },
+    {
+      "op": "object.set",
+      "ref": "HmIP-RF.000FA1:4",
+      "body": {
+        "enums": [
+          "room/flur"
+        ]
+      },
+      "expect": {
+        "error": "invalid-name"
+      }
+    },
+    {
+      "op": "objects.bulk",
+      "set": {
+        "HmIP-RF.000FA1": {
+          "enums": []
+        },
+        "HmIP-RF.000FA1:3": {
+          "name": "000FA1:3",
+          "enums": [
+            "room/flur"
+          ]
+        },
+        "HmIP-RF.000FA1:5": {
+          "name": "000FA1:5",
+          "enums": [
+            "room/flur"
+          ]
+        }
+      },
+      "expect": {
+        "ok": true,
+        "revision": 3
+      }
+    },
+    {
+      "op": "objects.query",
+      "enum": "room/flur",
+      "expect": {
+        "refs": [
+          "HmIP-RF.000FA1:3",
+          "HmIP-RF.000FA1:5"
+        ]
+      }
+    }
+  ],
+  "end": {
+    "revision": 3,
+    "objects": {
+      "HmIP-RF.000FA1": {
+        "name": "Lampe Flur",
+        "enums": []
+      },
+      "HmIP-RF.000FA1:3": {
+        "name": "000FA1:3",
+        "enums": [
+          "room/flur"
+        ]
+      },
+      "HmIP-RF.000FA1:5": {
+        "name": "000FA1:5",
+        "enums": [
+          "room/flur"
+        ]
+      }
+    }
+  }
+}

@@ -7,7 +7,7 @@
  * some are. A save writes only what the user changed, as one `meta.assign` per changed node.
  */
 
-import type {MetaObjectView} from '@homematic-manager/core';
+import {inheritsFrom, type MetaObjectView} from '@homematic-manager/core';
 
 import type {NodeOption} from './taxonomy.js';
 
@@ -36,19 +36,25 @@ function holds(lookup: ViewLookup, ref: string, path: string): boolean {
     return lookup(ref)?.enums.includes(path) === true;
 }
 
+/** In the node itself, or through its device, whose memberships count for its channels (B-117). */
+function isIn(lookup: ViewLookup, ref: string, path: string): boolean {
+    const device = inheritsFrom(ref);
+    return holds(lookup, ref, path) || (device !== undefined && holds(lookup, device, path));
+}
+
 /** The maintenance channel: never counted for a device's membership, as ReGa never files it. */
 function isMaintenance(ref: string): boolean {
     return ref.endsWith(':0');
 }
 
 /**
- * One row. A channel is in a node when its own memberships hold it. A device is when it holds it
+ * One row. A channel is in a node when its own memberships hold it, or its device's. A device is when it holds it
  * itself, or when every channel but `:0` does - the grid shows a device without memberships of its
  * own with its channels', and on a CCU a device never has any (ReGa files channels). Some channels
  * make a single device row `mixed`.
  */
 export function targetState(target: AssignTarget, path: string, lookup: ViewLookup): CheckState {
-    if (holds(lookup, target.ref, path)) {
+    if (isIn(lookup, target.ref, path)) {
         return 'on';
     }
     const counted = target.channels.filter((ref) => !isMaintenance(ref));
@@ -119,7 +125,8 @@ export function changedPaths(
  *
  * Into a node: the selected rows that are not already in it. Out of a node: every selected row and
  * every channel of a selected device that holds it - a device row shown `on` because its channels
- * are in the room is only out of it when they are. A change that needs no request (nothing left
+ * are in the room is only out of it when they are - and a selected channel that is in it through its
+ * device (the backend then gives the node to the device's other channels). A change that needs no request (nothing left
  * to move) is left out.
  */
 export function assignRequests(
@@ -140,7 +147,7 @@ export function assignRequests(
                 continue;
             }
             for (const ref of [target.ref, ...target.channels]) {
-                if (holds(lookup, ref, path)) {
+                if (ref === target.ref ? isIn(lookup, ref, path) : holds(lookup, ref, path)) {
                     refs.add(ref);
                 }
             }

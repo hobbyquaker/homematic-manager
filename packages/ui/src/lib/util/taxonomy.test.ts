@@ -3,6 +3,7 @@ import {describe, expect, it} from 'vitest';
 import type {MetaEnum, MetaObjectView} from '@homematic-manager/core';
 
 import {
+    channelNames,
     canMoveUnder,
     channelVisible,
     deviceMatches,
@@ -97,8 +98,16 @@ describe('what the grid prints', () => {
         const channels = [view([], ['Küche']), undefined, view([], ['Küche', 'Flur']), view([], [], ['Licht'])];
         expect(deviceNames(undefined, channels, 'room')).toEqual(['Küche', 'Flur']);
         expect(deviceNames(undefined, channels, 'function')).toEqual(['Licht']);
-        // a device with its own membership says that, not its channels'
-        expect(deviceNames(view([], ['Außen']), channels, 'room')).toEqual(['Außen']);
+        // a device with its own membership says that and its channels'
+        expect(deviceNames(view([], ['Außen', 'Flur']), channels, 'room')).toEqual(['Außen', 'Flur', 'Küche']);
+    });
+
+    it("gives a channel its device's rooms too, but not :0 (B-117)", () => {
+        const device = view([], ['Außen']);
+        expect(channelNames('HmIP-RF.A:1', view([], ['Küche', 'Außen']), device, 'room')).toEqual(['Außen', 'Küche']);
+        expect(channelNames('HmIP-RF.A:1', undefined, device, 'room')).toEqual(['Außen']);
+        expect(channelNames('HmIP-RF.A:0', undefined, device, 'room')).toEqual([]);
+        expect(channelNames('HmIP-RF.A:1', view([], ['Küche']), undefined, 'room')).toEqual(['Küche']);
     });
 });
 

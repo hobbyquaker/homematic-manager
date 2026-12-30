@@ -13,4 +13,5 @@ export * from './store.js';
 export * from './view.js';
 export * from './tree.js';
 export * from './slug.js';
+export * from './assign.js';
 export * from './follow.js';

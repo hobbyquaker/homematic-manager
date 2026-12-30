@@ -121,6 +121,7 @@ async function service(
     fetchImpl?: typeof globalThis.fetch,
     interfaceOf: (address: string) => string | undefined = () => 'BidCos-RF',
     rega?: MetaRegaLink,
+    channelsOf?: (interfaceName: string, device: string) => readonly string[],
 ): Promise<MetaService> {
     return MetaService.create({
         connection: connection(overrides),
@@ -134,6 +135,7 @@ async function service(
         localTokenFile: path.join(dataDir, 'no-local-token'),
         ...(fetchImpl === undefined ? {} : {fetch: fetchImpl}),
         ...(rega === undefined ? {} : {rega}),
+        ...(channelsOf === undefined ? {} : {channelsOf}),
     });
 }
 
@@ -541,6 +543,35 @@ describe('the taxonomy', () => {
 
         await meta.assign(['BidCos-RF.ABC0000001:1'], 'room/wohnzimmer', false);
         expect(meta.objects()['BidCos-RF.ABC0000001:1']?.rooms).toEqual([]);
+    });
+
+    /**
+     * B-117: a device row stands for its channels on openccu-lite as on a CCU. Up to 4.0.1 the room
+     * went to the device alone, and a consumer that shows channels had an empty room.
+     */
+    it('assigns a device row through its channels, the unnamed ones too, in one write, and takes both out', async () => {
+        const channels = (interfaceName: string, device: string): string[] =>
+            interfaceName === 'BidCos-RF' && device === 'ABC0000001'
+                ? [0, 1, 2].map((n) => `${device}:${String(n)}`)
+                : [];
+        const meta = await service({metaProvider: 'local'}, undefined, undefined, undefined, channels);
+        await meta.start();
+        names.set([{address: 'ABC0000001:1', name: 'Deckenlampe'}]);
+        await meta.createNode('room', null, 'Wohnzimmer');
+        const revision = meta.state().revision;
+
+        await meta.assign(['BidCos-RF.ABC0000001'], 'room/wohnzimmer', true);
+        expect(meta.state().revision).toBe(revision + 1);
+        expect(meta.objects()).toEqual({
+            'BidCos-RF.ABC0000001:1': expect.objectContaining({name: 'Deckenlampe', rooms: ['Wohnzimmer']}) as unknown,
+            'BidCos-RF.ABC0000001:2': expect.objectContaining({name: 'ABC0000001:2', rooms: ['Wohnzimmer']}) as unknown,
+        });
+
+        // what an earlier version stored at the device goes with its channels'
+        await meta.setNames([{address: 'ABC0000001', name: 'Dimmer'}]);
+        await meta.setMembership([{ref: 'BidCos-RF.ABC0000001', paths: ['room/wohnzimmer']}]);
+        await meta.assign(['BidCos-RF.ABC0000001'], 'room/wohnzimmer', false);
+        expect(Object.values(meta.objects()).flatMap((object) => object.enums)).toEqual([]);
     });
 
     it('does nothing when the assignment is already what was asked for', async () => {

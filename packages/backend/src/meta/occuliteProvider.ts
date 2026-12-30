@@ -174,9 +174,12 @@ export class OcculiteProvider implements MetadataProvider {
         if (entries.length === 0) {
             return;
         }
-        const sets: Record<string, {enums: string[]}> = {};
+        const sets: Record<string, {name?: string; enums: string[]}> = {};
         for (const entry of entries) {
-            sets[entry.ref] = {enums: [...entry.paths]};
+            sets[entry.ref] = {
+                ...(entry.name === undefined ? {} : {name: entry.name}),
+                enums: [...entry.paths],
+            };
         }
         await this.#write((meta) => meta.objects.bulk({set: sets}));
     }

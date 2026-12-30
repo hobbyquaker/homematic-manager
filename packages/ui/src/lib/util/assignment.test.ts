@@ -66,6 +66,17 @@ describe('targetState', () => {
     });
 });
 
+describe('a channel whose device is in the node (B-117)', () => {
+    it('is in it, :0 is not, and leaving it asks for the channel', () => {
+        const target = channel('BidCos-RF.D:1');
+        expect(targetState(target, 'room/garten', lookup)).toBe('on');
+        expect(targetState(channel('BidCos-RF.D:0'), 'room/garten', lookup)).toBe('off');
+        expect(assignRequests([target], ['room/garten'], {'room/garten': 'off'}, lookup)).toEqual([
+            {path: 'room/garten', on: false, refs: ['BidCos-RF.D:1']},
+        ]);
+    });
+});
+
 describe('selectionState and membershipStates', () => {
     it('is on for one object in the node and off for one that is not', () => {
         const targets = [channel('BidCos-RF.A:1')];

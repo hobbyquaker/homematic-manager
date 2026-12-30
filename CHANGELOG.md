@@ -8,11 +8,14 @@ Versions before 3.0 are in the [releases](https://github.com/hobbyquaker/homemat
 
 ## [Unreleased]
 
+## [4.0.2] — 2026-12-30
+
 ### Fixed
 
 - **openccu-lite: a room or function assigned to a device row goes to the device's channels**, as on a CCU, also to
   those without a name of their own. It used to reach the device alone, so Control showed an empty room. Taking the
-  device out of a room takes out the device and all of its channels. (FernetMenta, ioBroker forum)
+  device out of a room takes out the device and all of its channels. The same goes for rooms and functions that are
+  kept in the profile. (FernetMenta, ioBroker forum)
 - **Rooms and functions stored at a device by earlier versions keep working:** the device list shows them on the
   device's channels as well, and taking a single channel out leaves the other channels in the room. A device row lists
   its own rooms and those of its channels.
@@ -2281,6 +2284,7 @@ XML-RPC on `/RPC3` of port 2121, so a user-defined interface reaches it, but no 
 available to verify that against]; and the extended set of device-specific editors (universal light
 effects, RGBW/dual-white, alarm panel, the ESI energy meter, door locks).
 
+[4.0.2]: https://github.com/hobbyquaker/homematic-manager/compare/v4.0.1...v4.0.2
 [4.0.1]: https://github.com/hobbyquaker/homematic-manager/compare/v4.0.0...v4.0.1
 [4.0.0]: https://github.com/hobbyquaker/homematic-manager/compare/v3.11.1...v4.0.0
 [4.0.0-beta.2]: https://github.com/hobbyquaker/homematic-manager/compare/v4.0.0-beta.1...v4.0.0-beta.2

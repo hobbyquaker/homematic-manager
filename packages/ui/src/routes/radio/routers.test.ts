@@ -294,6 +294,88 @@ describe('the routing graph of the radio tab (task 98)', () => {
         expect(tableReadsOf(transport)).toEqual([['HmIP-RF', PLUG, 'ROUTING_TABLE']]);
     });
 
+    /** The texts of the graph that lie over another text or, for a link's label, over a node. */
+    function covered(view: HTMLElement): string[] {
+        const box = (element: Element): DOMRect => element.getBoundingClientRect();
+        const overlap = (a: DOMRect, b: DOMRect): boolean =>
+            a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+        const texts = [...view.querySelectorAll('.hmm-network-label, .hmm-network-edge-text')];
+        const circles = [...view.querySelectorAll('.hmm-network-node circle')];
+        const found: string[] = [];
+        texts.forEach((text, index) => {
+            for (const other of texts.slice(index + 1)) {
+                if (overlap(box(text), box(other))) {
+                    found.push(`${text.textContent} / ${other.textContent}`);
+                }
+            }
+            if (text.matches('.hmm-network-edge-text') && circles.some((circle) => overlap(box(text), box(circle)))) {
+                found.push(`${text.textContent} / node`);
+            }
+        });
+        return found;
+    }
+
+    async function readGraph(transport: MockTransport): Promise<HTMLElement> {
+        await mountApp({transport, hash: '#/HmIP-RF/rssi'});
+        await fireEvent.click(await waitFor(() => screen.getByTestId('radio-view-routers')));
+        await fireEvent.click(screen.getByTestId('routers-mode-graph'));
+        const view = await waitFor(() => screen.getByTestId('routing-network'));
+        await waitFor(() => {
+            expect(view.querySelector('.hmm-network-link-ip')).not.toBeNull();
+            expect(screen.getByTestId('routing-read').hasAttribute('disabled')).toBe(false);
+        });
+        expect(covered(view)).toEqual([]);
+        await fireEvent.click(screen.getByTestId('routing-read'));
+        await waitFor(() => {
+            expect(screen.getByTestId('routing-read-status').textContent).toContain('Zuletzt gelesen');
+        });
+        return view;
+    }
+
+    it('covers no text of the graph with another one, at any width', async () => {
+        const view = await readGraph(new MockTransport({demo: true}));
+        expect(covered(view)).toEqual([]);
+        // everything has its name, and the links of the demo have room for their values
+        expect(view.querySelectorAll('.hmm-network-label')).toHaveLength(
+            view.querySelectorAll('.hmm-network-node').length,
+        );
+        const values = [...view.querySelectorAll('.hmm-network-edge-text')].map((text) => text.textContent);
+        expect(values).toEqual(expect.arrayContaining(['IP', 'Kabel', '-64 dBm', '-71 dBm', '-78 dBm']));
+        view.style.width = '360px';
+        expect(covered(view)).toEqual([]);
+    });
+
+    it('covers no text in a network of 26 devices with long names either', async () => {
+        const transport = new MockTransport({demo: true});
+        const more = Array.from({length: 13}, (_, index) => `0011D3C9B000${String(index + 10)}`);
+        const list = transport.handlerFor('devices.list');
+        transport.respond('devices.list', async (...params) => {
+            const devices = await list(...params);
+            const like = devices.filter((device) => device.ADDRESS.startsWith(SWDO));
+            const copies = more.flatMap((address) =>
+                like.map((device) => ({
+                    ...device,
+                    ADDRESS: device.ADDRESS.replace(SWDO, address),
+                    ...(device.PARENT ? {PARENT: address} : {CHILDREN: [`${address}:0`, `${address}:1`]}),
+                })),
+            );
+            return params[0] === 'HmIP-RF' ? [...devices, ...copies] : devices;
+        });
+        const names = transport.handlerFor('names.get');
+        transport.respond('names.get', async () => ({
+            ...(await names()),
+            ...Object.fromEntries(more.map((address) => [address, `Wohnzimmerfenster ${address.slice(-2)} Mitte`])),
+        }));
+        const view = await readGraph(transport);
+        await waitFor(() => {
+            expect(view.querySelectorAll('.hmm-network-node').length).toBeGreaterThanOrEqual(26);
+        });
+        expect(covered(view)).toEqual([]);
+        expect(view.querySelectorAll('.hmm-network-label')).toHaveLength(
+            view.querySelectorAll('.hmm-network-node').length,
+        );
+    });
+
     it('says unknown where the system does not tell how a device is connected', async () => {
         const transport = new MockTransport({demo: true});
         const get = transport.handlerFor('paramset.get');

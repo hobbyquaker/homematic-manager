@@ -326,9 +326,9 @@ export interface NodePosition {
 }
 
 /**
- * A radial layout: the access point in the middle, the nodes one edge away on the first ring,
- * the rest outside, each next to the first-ring node it hangs on so the lines do not cross the
- * whole picture. Deterministic: the same network draws the same way every time.
+ * A radial layout: the access point in the middle, what hangs on it around it, each branch in a
+ * sector of its own so the lines do not cross the whole picture. Deterministic: the same network
+ * draws the same way every time.
  */
 export function layoutNetwork(network: RoutingNetwork, size: number): Map<string, NodePosition> {
     const centre = size / 2;
@@ -359,43 +359,58 @@ export function layoutNetwork(network: RoutingNetwork, size: number): Map<string
         ringOf.set(id, 1);
     }
     const maxRing = Math.max(1, ...ringOf.values());
+    const kinds = new Map(network.nodes.map((node) => [node.id, node.kind]));
     const kindRank = (id: string): number => {
-        const kind = network.nodes.find((node) => node.id === id)?.kind;
+        const kind = kinds.get(id);
         return kind === 'access-point' ? 0 : kind === 'router' ? 1 : 2;
     };
 
-    // the first ring evenly round the access point; every further ring grouped behind its parent,
-    // so a router's devices fan out behind it instead of across the picture
-    const radiusOf = (ring: number): number =>
-        maxRing === 1 ? size * 0.38 : size * (0.17 + (0.27 * (ring - 1)) / (maxRing - 1));
-    const angles = new Map<string, number>([[network.accessPoint, -Math.PI / 2]]);
-    for (let ring = 1; ring <= maxRing; ring += 1) {
-        const ids = [...ringOf.entries()].filter(([, r]) => r === ring).map(([id]) => id);
-        if (ring === 1) {
-            ids.sort((a, b) => kindRank(a) - kindRank(b) || a.localeCompare(b));
-            ids.forEach((id, index) => {
-                angles.set(id, -Math.PI / 2 + (2 * Math.PI * index) / Math.max(ids.length, 1));
-            });
-        } else {
-            const groups = new Map<string, string[]>();
-            for (const id of ids.sort((a, b) => kindRank(a) - kindRank(b) || a.localeCompare(b))) {
-                const parent = parentOf.get(id) ?? network.accessPoint;
-                groups.set(parent, [...(groups.get(parent) ?? []), id]);
-            }
-            // about a label's width (130 px at the drawing's scale) between two neighbours on the ring
-            const step = Math.min((2 * Math.PI) / Math.max(ids.length, 1), Math.max(0.45, 130 / radiusOf(ring)));
-            for (const [parent, children] of groups) {
-                const base = angles.get(parent) ?? -Math.PI / 2;
-                children.forEach((id, index) => {
-                    angles.set(id, base + (index - (children.length - 1) / 2) * step);
-                });
-            }
-        }
-        const radius = radiusOf(ring);
-        for (const id of ids) {
-            const angle = angles.get(id) ?? 0;
-            positions.set(id, {x: centre + radius * Math.cos(angle), y: centre + radius * Math.sin(angle), ring});
+    const childrenOf = new Map<string, string[]>();
+    for (const id of ringOf.keys()) {
+        if (id !== network.accessPoint) {
+            const parent = parentOf.get(id) ?? network.accessPoint;
+            childrenOf.set(parent, [...(childrenOf.get(parent) ?? []), id]);
         }
     }
+    for (const children of childrenOf.values()) {
+        children.sort((a, b) => kindRank(a) - kindRank(b) || a.localeCompare(b));
+    }
+    const leavesBehind = (id: string): number => {
+        const children = childrenOf.get(id) ?? [];
+        return children.length === 0 ? 1 : children.reduce((sum, child) => sum + leavesBehind(child), 0);
+    };
+    const total = leavesBehind(network.accessPoint);
+
+    // every node gets the share of the circle its branch needs. What has something behind it stays
+    // near the middle, by its hops; what ends a branch goes to the edge, where there is room for its
+    // name - in two rows once there are many, so that neighbours are not side by side
+    const crowded = total > 8;
+    let leaf = 0;
+    const place = (id: string, from: number): void => {
+        const share = (leavesBehind(id) / total) * 2 * Math.PI;
+        const children = childrenOf.get(id) ?? [];
+        const ring = ringOf.get(id) ?? 1;
+        let radius: number;
+        if (children.length > 0) {
+            radius = size * (0.18 + (0.08 * (ring - 1)) / Math.max(maxRing - 2, 1));
+        } else {
+            radius = size * (crowded && leaf % 2 === 1 ? 0.33 : 0.43);
+            leaf += 1;
+        }
+        const angle = from + share / 2;
+        positions.set(id, {x: centre + radius * Math.cos(angle), y: centre + radius * Math.sin(angle), ring});
+        placeAll(children, from);
+    };
+    const placeAll = (ids: readonly string[], from: number): void => {
+        let start = from;
+        for (const id of ids) {
+            place(id, start);
+            start += (leavesBehind(id) / total) * 2 * Math.PI;
+        }
+    };
+    const first = childrenOf.get(network.accessPoint) ?? [];
+    const lead = first[0] === undefined ? 0 : (leavesBehind(first[0]) / total) * Math.PI;
+    // the first branch points straight up
+    placeAll(first, -Math.PI / 2 - lead);
     return positions;
 }

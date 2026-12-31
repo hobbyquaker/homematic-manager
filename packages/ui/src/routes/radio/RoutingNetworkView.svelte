@@ -5,6 +5,7 @@
     import {getStores} from '../../lib/stores/context.js';
     import type {Connection} from '../../lib/util/connection.js';
     import {formatDateTime} from '../../lib/util/format.js';
+    import {placeLabels, textWidth} from '../../lib/util/graphLabels.js';
     import {
         layoutNetwork,
         routingNetwork,
@@ -163,6 +164,25 @@
         return parts.filter((part) => part !== '').join(', ');
     }
 
+    const NODE_FONT = 11;
+    const EDGE_FONT = 10;
+    const RANK = {'access-point': 0, router: 1, device: 2} as const;
+    const radiusOf = (node: NetworkNode): number => ({'access-point': 20, router: 15, device: 10})[node.kind];
+    const edgeKey = (edge: NetworkEdge): string => `${edge.from}|${edge.to}`;
+
+    const labels = $derived.by(() => {
+        const nodes = [...network.nodes]
+            .sort((a, b) => RANK[a.kind] - RANK[b.kind])
+            .map((node) => ({id: node.id, ...at(node.id), r: radiusOf(node), text: short(label(node.id))}));
+        const edges = network.edges.map((edge) => ({
+            key: edgeKey(edge),
+            from: at(edge.from),
+            to: at(edge.to),
+            text: edgeText(edge),
+        }));
+        return placeLabels(nodes, edges, {size: SIZE, nodeFont: NODE_FONT, edgeFont: EDGE_FONT, measure: textWidth});
+    });
+
     function kindText(node: NetworkNode): string {
         return node.kind === 'access-point' ? t('Access point') : node.kind === 'router' ? t('Router') : t('Device');
     }
@@ -239,7 +259,7 @@
                 aria-label={t('Routing graph')}
                 data-testid="routing-graph"
             >
-                {#each network.edges as edge (`${edge.from}|${edge.to}`)}
+                {#each network.edges as edge (edgeKey(edge))}
                     {@const a = at(edge.from)}
                     {@const b = at(edge.to)}
                     {#if edge.connection === 'ip'}
@@ -258,20 +278,19 @@
                         data-testid={`edge-${edge.from}-${edge.to}`}
                     >
                         <title
-                            >{`${label(edge.from)} – ${label(edge.to)}: ${connectionText(edge.connection)}${edge.assumed ? ` (${t('assumed')})` : ''}`}</title
+                            >{`${label(edge.from)} – ${label(edge.to)}: ${connectionText(edge.connection)}${edge.assumed ? ` (${t('assumed')})` : ''}${edge.rssi === undefined ? '' : `, ${String(edge.rssi)} dBm`}`}</title
                         >
                     </line>
-                    {#if edgeText(edge) !== ''}
-                        {@const along = edge.connection === 'ip' || edge.connection === 'wired' ? 0.4 : 0.5}
-                        <text
-                            x={a.x + (b.x - a.x) * along}
-                            y={a.y + (b.y - a.y) * along - 4}
-                            class="hmm-network-edge-text">{edgeText(edge)}</text
-                        >
+                {/each}
+                {#each network.edges as edge (edgeKey(edge))}
+                    {@const place = labels.edges.get(edgeKey(edge))}
+                    {#if place}
+                        <text x={place.x} y={place.y} class="hmm-network-edge-text">{edgeText(edge)}</text>
                     {/if}
                 {/each}
                 {#each network.nodes as node (node.id)}
                     {@const p = at(node.id)}
+                    {@const name = labels.nodes.get(node.id)}
                     <g
                         class="hmm-network-node hmm-network-{node.kind}"
                         class:hmm-network-focus={focused === node.id}
@@ -288,22 +307,17 @@
                         }}
                     >
                         <title>{`${label(node.id)} (${node.id})`}</title>
-                        <circle
-                            cx={p.x}
-                            cy={p.y}
-                            r={node.kind === 'access-point' ? 20 : node.kind === 'router' ? 15 : 10}
-                        />
+                        <circle cx={p.x} cy={p.y} r={radiusOf(node)} />
                         {#if node.kind !== 'device'}
                             <text x={p.x} y={p.y + 4} text-anchor="middle" class="hmm-network-mark"
                                 >{node.kind === 'access-point' ? 'AP' : 'R'}</text
                             >
                         {/if}
-                        <text
-                            x={p.x}
-                            y={p.y + (node.kind === 'access-point' ? 34 : node.kind === 'router' ? 28 : 22)}
-                            text-anchor="middle"
-                            class="hmm-network-label">{short(label(node.id))}</text
-                        >
+                        {#if name}
+                            <text x={name.x} y={name.y} text-anchor="middle" class="hmm-network-label"
+                                >{short(label(node.id))}</text
+                            >
+                        {/if}
                     </g>
                 {/each}
             </svg>

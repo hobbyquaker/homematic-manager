@@ -1,8 +1,8 @@
 /**
  * Task 97: the HmIP routers, against the real backend and hm-simulator.
  *
- * Its own device set, so the shared fixture's counts stay what the other specs expect: an HmIP-BSM
- * whose router module is on, an HmIP-PSM-2 that could route but does not, and an HmIP-WRC2 that
+ * Its own device set, so the shared fixture's counts stay what the other specs expect: an HMIP-PSM
+ * whose router module is on, an HmIP-PSMCO that could route but does not, and an HmIP-WRC2 that
  * has only `ENABLE_ROUTING` (it may use a router, it is none). The Radio tab's Routers view lists
  * the two capable ones; the switch asks, then writes exactly `ROUTER_MODULE_ENABLED` to channel 0's
  * MASTER (the simulator's write log); the device table marks the device that routes and nothing
@@ -13,8 +13,8 @@ import {startForTest, type TestHost} from 'homematic-manager';
 
 import {expect, simulatorReady, test} from './fixtures.js';
 
-const BSM = '000A1B2C3D4E01';
-const PSM = '0001D709A1B201';
+const PLUG = '0001D709A1B101';
+const IDLE = '0001D709A1B201';
 const WRC2 = '0001D8A9B7C601';
 
 const BOOL = {TYPE: 'BOOL', OPERATIONS: 3, FLAGS: 1, DEFAULT: false, MIN: false, MAX: true};
@@ -69,31 +69,31 @@ const ROUTER_FIXTURE: Record<string, unknown> = {
         rfd: {devices: []},
         hmip: {
             devices: [
-                ...device(BSM, 'HmIP-BSM', '2.10.4', 1, 'SWITCH_VIRTUAL_RECEIVER', 0x10_20_30),
-                ...device(PSM, 'HmIP-PSM-2', '1.0.22', 1, 'SWITCH_VIRTUAL_RECEIVER', 0x1a_2b_3c),
+                ...device(PLUG, 'HMIP-PSM', '2.6.2', 0, 'SWITCH_VIRTUAL_RECEIVER', 0x10_20_30),
+                ...device(IDLE, 'HmIP-PSMCO', '1.26.22', 0, 'SWITCH_VIRTUAL_RECEIVER', 0x1a_2b_3c),
                 ...device(WRC2, 'HmIP-WRC2', '1.2.6', 8, 'KEY_TRANSCEIVER', 0x4d_5e_6f),
             ],
         },
     },
     config: {listenAddress: '127.0.0.1', binrpcListenPort: 0, xmlrpcListenPort: 0},
     paramsetDescriptions: {
-        'HmIP-RF/HmIP-BSM/2.10.4/1//MASTER': {},
-        // the BSM routes: the simulator starts every value at its default
-        'HmIP-RF/HmIP-BSM/2.10.4/1/MAINTENANCE/MASTER': {
+        'HmIP-RF/HMIP-PSM/2.6.2/1//MASTER': {},
+        // the first plug routes: the simulator starts every value at its default
+        'HmIP-RF/HMIP-PSM/2.6.2/1/MAINTENANCE/MASTER': {
             ROUTER_MODULE_ENABLED: {...BOOL, DEFAULT: true},
             ENABLE_ROUTING: {...BOOL, DEFAULT: true},
         },
-        'HmIP-RF/HmIP-BSM/2.10.4/1/MAINTENANCE/VALUES': MAINTENANCE_VALUES,
-        'HmIP-RF/HmIP-BSM/2.10.4/1/SWITCH_VIRTUAL_RECEIVER/MASTER': {},
-        'HmIP-RF/HmIP-BSM/2.10.4/1/SWITCH_VIRTUAL_RECEIVER/VALUES': {STATE: {...BOOL, OPERATIONS: 7}},
-        'HmIP-RF/HmIP-PSM-2/1.0.22/1//MASTER': {},
-        'HmIP-RF/HmIP-PSM-2/1.0.22/1/MAINTENANCE/MASTER': {
+        'HmIP-RF/HMIP-PSM/2.6.2/1/MAINTENANCE/VALUES': MAINTENANCE_VALUES,
+        'HmIP-RF/HMIP-PSM/2.6.2/1/SWITCH_VIRTUAL_RECEIVER/MASTER': {},
+        'HmIP-RF/HMIP-PSM/2.6.2/1/SWITCH_VIRTUAL_RECEIVER/VALUES': {STATE: {...BOOL, OPERATIONS: 7}},
+        'HmIP-RF/HmIP-PSMCO/1.26.22/1//MASTER': {},
+        'HmIP-RF/HmIP-PSMCO/1.26.22/1/MAINTENANCE/MASTER': {
             ROUTER_MODULE_ENABLED: BOOL,
             ENABLE_ROUTING: {...BOOL, DEFAULT: true},
         },
-        'HmIP-RF/HmIP-PSM-2/1.0.22/1/MAINTENANCE/VALUES': MAINTENANCE_VALUES,
-        'HmIP-RF/HmIP-PSM-2/1.0.22/1/SWITCH_VIRTUAL_RECEIVER/MASTER': {},
-        'HmIP-RF/HmIP-PSM-2/1.0.22/1/SWITCH_VIRTUAL_RECEIVER/VALUES': {STATE: {...BOOL, OPERATIONS: 7}},
+        'HmIP-RF/HmIP-PSMCO/1.26.22/1/MAINTENANCE/VALUES': MAINTENANCE_VALUES,
+        'HmIP-RF/HmIP-PSMCO/1.26.22/1/SWITCH_VIRTUAL_RECEIVER/MASTER': {},
+        'HmIP-RF/HmIP-PSMCO/1.26.22/1/SWITCH_VIRTUAL_RECEIVER/VALUES': {STATE: {...BOOL, OPERATIONS: 7}},
         'HmIP-RF/HmIP-WRC2/1.2.6/1//MASTER': {},
         // a battery remote: it may talk through a router, it routes for nobody
         'HmIP-RF/HmIP-WRC2/1.2.6/1/MAINTENANCE/MASTER': {ENABLE_ROUTING: {...BOOL, DEFAULT: true}},
@@ -105,8 +105,8 @@ const ROUTER_FIXTURE: Record<string, unknown> = {
         port: 0,
         listenAddress: '127.0.0.1',
         channels: [
-            {id: 6000, address: BSM, name: 'Schaltaktor Terrasse'},
-            {id: 6010, address: PSM, name: 'Steckdose Wohnzimmer'},
+            {id: 6000, address: PLUG, name: 'Steckdose Terrasse'},
+            {id: 6010, address: IDLE, name: 'Steckdose Wohnzimmer'},
             {id: 6020, address: WRC2, name: 'Wandtaster Diele'},
         ],
     },
@@ -133,12 +133,12 @@ test.afterEach(async () => {
 
 test('the device table marks the device that routes, and only that one', async ({page}, testInfo) => {
     await page.goto(`${host.url}#/HmIP-RF/devices`);
-    const marker = page.getByTestId(`router-${BSM}`);
+    const marker = page.getByTestId(`router-${PLUG}`);
     await expect(marker).toBeVisible();
     await expect(marker).toHaveAttribute('title', 'Routes for other HmIP devices');
-    await expect(page.locator(`[data-row-id="${BSM}"]`)).toContainText('HmIP-BSM');
-    await expect(page.locator(`[data-row-id="${PSM}"]`)).toBeVisible();
-    await expect(page.getByTestId(`router-${PSM}`)).toHaveCount(0);
+    await expect(page.locator(`[data-row-id="${PLUG}"]`)).toContainText('HMIP-PSM');
+    await expect(page.locator(`[data-row-id="${IDLE}"]`)).toBeVisible();
+    await expect(page.getByTestId(`router-${IDLE}`)).toHaveCount(0);
     await expect(page.getByTestId(`router-${WRC2}`)).toHaveCount(0);
     await page.getByTestId('devices-table').screenshot({path: testInfo.outputPath('router-marker-light.png')});
     await page.emulateMedia({colorScheme: 'dark'});
@@ -149,18 +149,18 @@ test('the Routers view lists the capable devices and switches one after asking',
     await page.goto(`${host.url}#/HmIP-RF/rssi`);
     await page.getByTestId('radio-view-routers').click();
     const table = page.getByTestId('routers-table');
-    await expect(table.locator(`[data-row-id="${BSM}"]`)).toContainText('Schaltaktor Terrasse');
-    await expect(table.locator(`[data-row-id="${PSM}"]`)).toContainText('Steckdose Wohnzimmer');
-    await expect(table.locator(`[data-row-id="${BSM}"]`)).toContainText(BSM);
-    await expect(table.locator(`[data-row-id="${BSM}"]`)).toContainText('HmIP-BSM');
+    await expect(table.locator(`[data-row-id="${PLUG}"]`)).toContainText('Steckdose Terrasse');
+    await expect(table.locator(`[data-row-id="${IDLE}"]`)).toContainText('Steckdose Wohnzimmer');
+    await expect(table.locator(`[data-row-id="${PLUG}"]`)).toContainText(PLUG);
+    await expect(table.locator(`[data-row-id="${PLUG}"]`)).toContainText('HMIP-PSM');
     await expect(table.locator(`[data-row-id="${WRC2}"]`)).toHaveCount(0);
     await expect(table).toContainText('1 of 2 route');
-    await expect(page.getByTestId(`routing-switch-${BSM}`)).toHaveAttribute('aria-checked', 'true');
-    await expect(page.getByTestId(`routing-switch-${PSM}`)).toHaveAttribute('aria-checked', 'false');
-    // the BSM routes and has a table to read, the PSM-2 does not
-    await expect(page.getByTestId(`routing-table-${BSM}`)).toBeEnabled();
-    await expect(page.getByTestId(`routing-table-${PSM}`)).toBeDisabled();
-    await expect(page.getByTestId(`routing-table-${PSM}`)).toHaveAttribute(
+    await expect(page.getByTestId(`routing-switch-${PLUG}`)).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId(`routing-switch-${IDLE}`)).toHaveAttribute('aria-checked', 'false');
+    // the first plug routes and has a table to read, the PSMCO does not
+    await expect(page.getByTestId(`routing-table-${PLUG}`)).toBeEnabled();
+    await expect(page.getByTestId(`routing-table-${IDLE}`)).toBeDisabled();
+    await expect(page.getByTestId(`routing-table-${IDLE}`)).toHaveAttribute(
         'title',
         'Routing is switched off on this device',
     );
@@ -168,36 +168,36 @@ test('the Routers view lists the capable devices and switches one after asking',
 
     // cancel writes nothing
     const before = (host.simulator.getWriteLog() as unknown[]).length;
-    await page.getByTestId(`routing-switch-${PSM}`).click();
+    await page.getByTestId(`routing-switch-${IDLE}`).click();
     const dialog = page.getByTestId('routing-switch-dialog');
     await expect(dialog).toContainText('Switch routing on?');
-    await expect(dialog).toContainText(`Steckdose Wohnzimmer (${PSM})`);
+    await expect(dialog).toContainText(`Steckdose Wohnzimmer (${IDLE})`);
     await page.getByTestId('routing-switch-cancel').click();
     await expect(dialog).toBeHidden();
     expect(host.simulator.getWriteLog()).toHaveLength(before);
 
     // confirmed: one MASTER write of exactly the switch, on channel 0
-    await page.getByTestId(`routing-switch-${PSM}`).click();
+    await page.getByTestId(`routing-switch-${IDLE}`).click();
     await page.getByTestId('routing-switch-confirm').click();
-    await expect(page.getByTestId(`routing-switch-${PSM}`)).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId(`routing-switch-${IDLE}`)).toHaveAttribute('aria-checked', 'true');
     await expect(table).toContainText('2 of 2 route');
     const writes = (host.simulator.getWriteLog() as {address: string; paramset: string; values: unknown}[]).slice(
         before,
     );
     expect(writes.map((write) => [write.address, write.paramset, write.values])).toEqual([
-        [`${PSM}:0`, 'MASTER', {ROUTER_MODULE_ENABLED: true}],
+        [`${IDLE}:0`, 'MASTER', {ROUTER_MODULE_ENABLED: true}],
     ]);
 
     // the device table now marks it too
     await page.goto(`${host.url}#/HmIP-RF/devices`);
-    await expect(page.getByTestId(`router-${PSM}`)).toBeVisible();
+    await expect(page.getByTestId(`router-${IDLE}`)).toBeVisible();
 
     // dark mode and a phone's width: the view still fits and nothing overflows the page
     await page.emulateMedia({colorScheme: 'dark'});
     await page.setViewportSize({width: 390, height: 800});
     await page.goto(`${host.url}#/HmIP-RF/rssi`);
     await page.getByTestId('radio-view-routers').click();
-    await expect(page.getByTestId(`routing-switch-${BSM}`)).toBeVisible();
+    await expect(page.getByTestId(`routing-switch-${PLUG}`)).toBeVisible();
     await page.screenshot({path: testInfo.outputPath('routers-dark-phone.png')});
 });
 
@@ -215,17 +215,17 @@ test('the Graph reads the routing tables on the click only, and a router that do
     await expect(page.getByTestId('routing-read')).toBeEnabled();
     // before the read every device hangs on the access point, assumed
     await expect(page.locator(`[data-testid$="-${WRC2}"].hmm-network-assumed`)).toHaveCount(1);
-    await expect(page.locator(`[data-testid$="-${PSM}"].hmm-network-assumed`)).toHaveCount(1);
-    await expect(page.getByTestId(`node-${BSM}`)).toHaveClass(/hmm-network-router/);
+    await expect(page.locator(`[data-testid$="-${IDLE}"].hmm-network-assumed`)).toHaveCount(1);
+    await expect(page.getByTestId(`node-${PLUG}`)).toHaveClass(/hmm-network-router/);
     await expect(page.getByTestId('routing-routes')).toContainText('No routes read yet');
 
     await page.getByTestId('routing-read').click();
     await expect(status).toContainText('Last read');
-    await expect(page.getByTestId('routing-read-failures')).toContainText('Not answered: Schaltaktor Terrasse');
+    await expect(page.getByTestId('routing-read-failures')).toContainText('Not answered: Steckdose Terrasse');
     await page.screenshot({path: testInfo.outputPath('routing-graph-light.png')});
 
     // the router's node opens what the read brought: here the error
-    await page.getByTestId(`node-${BSM}`).click();
+    await page.getByTestId(`node-${PLUG}`).click();
     await expect(page.getByTestId('router-table-error')).toContainText('The router did not answer');
     await page.keyboard.press('Escape');
 
@@ -247,9 +247,9 @@ test('without a router that routes the button is grey and the reason stands besi
     const before = await top();
 
     await page.getByTestId('routers-mode-list').click();
-    await page.getByTestId(`routing-switch-${BSM}`).click();
+    await page.getByTestId(`routing-switch-${PLUG}`).click();
     await page.getByTestId('routing-switch-confirm').click();
-    await expect(page.getByTestId(`routing-switch-${BSM}`)).toHaveAttribute('aria-checked', 'false');
+    await expect(page.getByTestId(`routing-switch-${PLUG}`)).toHaveAttribute('aria-checked', 'false');
     await page.getByTestId('routers-mode-graph').click();
     await expect(page.getByTestId('routing-read')).toBeDisabled();
     await expect(page.getByTestId('routing-read-status')).toContainText('No device has routing switched on');
@@ -324,7 +324,7 @@ test('the graph and the table tell radio, IP and wired links apart', async ({pag
         'An access point on the network: its routing table cannot be read',
     );
     await expect(table.locator(`[data-row-id="${HAP}"]`).getByText('IP', {exact: true})).toBeVisible();
-    await expect(table.locator(`[data-row-id="${BSM}"]`).getByText('Radio', {exact: true})).toBeVisible();
+    await expect(table.locator(`[data-row-id="${PLUG}"]`).getByText('Radio', {exact: true})).toBeVisible();
     // a gateway routes for nobody
     await expect(table.locator(`[data-row-id="${DALI}"]`)).toHaveCount(0);
     await page.screenshot({path: testInfo.outputPath('connections-list-light.png')});

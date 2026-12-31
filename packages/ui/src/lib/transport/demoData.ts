@@ -612,44 +612,51 @@ const HMIP_DEVICES: DeviceDescription[] = [
         FLAGS: 1,
         VERSION: 10,
     },
-    // Task 97: a switch actuator for plug mounting, a router-capable mains device with its router
-    // module switched off (the BSM routes, see DEMO_PARAMSET_VALUES)
-    {
-        ADDRESS: '0001D709A1B2C3',
-        TYPE: 'HmIP-PSM-2',
-        SUBTYPE: 'PSM',
-        PARENT: '',
-        CHILDREN: ['0001D709A1B2C3:0', '0001D709A1B2C3:3'],
-        PARAMSETS: ['MASTER'],
-        FIRMWARE: '1.0.22',
-        VERSION: 9,
-        FLAGS: 1,
-        RX_MODE: 1,
-        INTERFACE: 'HmIP-RF',
-    },
-    {
-        ADDRESS: '0001D709A1B2C3:0',
-        TYPE: 'MAINTENANCE',
-        PARENT: '0001D709A1B2C3',
-        PARENT_TYPE: 'HmIP-PSM-2',
-        PARAMSETS: ['MASTER', 'VALUES'],
-        INDEX: 0,
-        DIRECTION: 0,
-        FLAGS: 3,
-        VERSION: 9,
-    },
-    {
-        ADDRESS: '0001D709A1B2C3:3',
-        TYPE: 'SWITCH_VIRTUAL_RECEIVER',
-        PARENT: '0001D709A1B2C3',
-        PARENT_TYPE: 'HmIP-PSM-2',
-        PARAMSETS: ['MASTER', 'LINK', 'VALUES'],
-        INDEX: 3,
-        DIRECTION: 2,
-        LINK_TARGET_ROLES: 'SWITCH',
-        FLAGS: 1,
-        VERSION: 9,
-    },
+    // Task 97: two plug actuators, router-capable mains devices: the first routes, the second has its
+    // router module switched off (see DEMO_PARAMSET_VALUES)
+    ...(
+        [
+            ['0001D709A1B2C3', 'HMIP-PSM', '2.6.2'],
+            ['0001D70AB2C3D4', 'HmIP-PSMCO', '1.26.22'],
+        ] as const
+    ).flatMap(([serial, type, firmware]): DeviceDescription[] => [
+        {
+            ADDRESS: serial,
+            TYPE: type,
+            SUBTYPE: 'PSM',
+            PARENT: '',
+            CHILDREN: [`${serial}:0`, `${serial}:3`],
+            PARAMSETS: ['MASTER'],
+            FIRMWARE: firmware,
+            VERSION: 9,
+            FLAGS: 1,
+            RX_MODE: 0,
+            INTERFACE: 'HmIP-RF',
+        },
+        {
+            ADDRESS: `${serial}:0`,
+            TYPE: 'MAINTENANCE',
+            PARENT: serial,
+            PARENT_TYPE: type,
+            PARAMSETS: ['MASTER', 'VALUES'],
+            INDEX: 0,
+            DIRECTION: 0,
+            FLAGS: 3,
+            VERSION: 9,
+        },
+        {
+            ADDRESS: `${serial}:3`,
+            TYPE: 'SWITCH_VIRTUAL_RECEIVER',
+            PARENT: serial,
+            PARENT_TYPE: type,
+            PARAMSETS: ['MASTER', 'LINK', 'VALUES'],
+            INDEX: 3,
+            DIRECTION: 2,
+            LINK_TARGET_ROLES: 'SWITCH',
+            FLAGS: 1,
+            VERSION: 9,
+        },
+    ]),
     // Task 58: three HmIP smoke detectors. Their smoke channel's MASTER carries GROUP_1 … GROUP_8;
     // the first two share GROUP_1, the third is in no group. The rows `*GROUP_n` the device list
     // draws for them are synthesised from these values - hmipserver has no group object.
@@ -767,6 +774,7 @@ export const DEMO_NAMES: NameMap = {
     '3014F711A0001F': 'Heizung Arbeitszimmer',
     '0001D8A9B7C6D5': 'Wandtaster Diele',
     '0001D709A1B2C3': 'Steckdose Wohnzimmer',
+    '0001D70AB2C3D4': 'Steckdose Büro',
     NEQ1000001: 'Rauchmelder Flur',
     'NEQ1000001:1': 'Rauchmelder Flur:1',
     NEQ1000002: 'Rauchmelder Küche',
@@ -843,6 +851,7 @@ export const DEMO_RSSI: Readonly<Record<DemoInterfaceName, RssiInfo>> = {
         '000A1B2C3D4E5F': {'3014F711A0000418971558': [-55, -61]},
         '0001D3C99C1234': {'3014F711A0000418971558': [-73, 65_536]},
         '0001D709A1B2C3': {'3014F711A0000418971558': [-64, -66]},
+        '0001D70AB2C3D4': {'3014F711A0000418971558': [-70, -72]},
     },
 };
 
@@ -1274,18 +1283,23 @@ const ROUTER_MASTER_DESCRIPTION: ParamsetDescription = {
 };
 
 /**
- * Task 98: the routing table of the demo's router, the HmIP-BSM - the access point, two neighbours
+ * Task 98: the routing table of the demo's router, the HMIP-PSM - the access point, two neighbours
  * and one device reached through the wall remote, in eQ-3's numbered `DYNAMIC_ROUTE_*` fields.
  */
-const BSM_ROUTES: ReadonlyArray<{destination: string; nextHop: string; distance: number; rssi?: number; ac?: boolean}> =
-    [
-        {destination: '3014F711A0000418971558', nextHop: '3014F711A0000418971558', distance: 1, rssi: -55, ac: true},
-        {destination: '0011D3C9A1B2C3', nextHop: '0011D3C9A1B2C3', distance: 1, rssi: -71},
-        {destination: '0001D8A9B7C6D5', nextHop: '0001D8A9B7C6D5', distance: 1, rssi: -78},
-        {destination: '3014F711A0001F', nextHop: '0001D8A9B7C6D5', distance: 2},
-    ];
-const BSM_ROUTING_TABLE: Paramset = Object.fromEntries(
-    BSM_ROUTES.flatMap((route, index): Array<[string, string | number | boolean]> => [
+const PLUG_ROUTES: ReadonlyArray<{
+    destination: string;
+    nextHop: string;
+    distance: number;
+    rssi?: number;
+    ac?: boolean;
+}> = [
+    {destination: '3014F711A0000418971558', nextHop: '3014F711A0000418971558', distance: 1, rssi: -64, ac: true},
+    {destination: '0011D3C9A1B2C3', nextHop: '0011D3C9A1B2C3', distance: 1, rssi: -71},
+    {destination: '0001D8A9B7C6D5', nextHop: '0001D8A9B7C6D5', distance: 1, rssi: -78},
+    {destination: '3014F711A0001F', nextHop: '0001D8A9B7C6D5', distance: 2},
+];
+const PLUG_ROUTING_TABLE: Paramset = Object.fromEntries(
+    PLUG_ROUTES.flatMap((route, index): Array<[string, string | number | boolean]> => [
         [`DYNAMIC_ROUTE_IP_DESTINATION_ADDRESS_${String(index)}`, route.destination],
         [`DYNAMIC_ROUTE_NEXT_HOP_ADDRESS_${String(index)}`, route.nextHop],
         [`DYNAMIC_ROUTE_DISTANCE_${String(index)}`, route.distance],
@@ -1394,8 +1408,8 @@ export const DEMO_DESCRIPTIONS: Readonly<Record<string, ParamsetDescription>> = 
         ARR_TIMEOUT: {TYPE: 'INTEGER', OPERATIONS: 3, FLAGS: 1, MIN: 1, MAX: 20, DEFAULT: 10},
     },
     // Task 97: the maintenance channel of the two router-capable devices
-    '000A1B2C3D4E5F:0|MASTER': ROUTER_MASTER_DESCRIPTION,
     '0001D709A1B2C3:0|MASTER': ROUTER_MASTER_DESCRIPTION,
+    '0001D70AB2C3D4:0|MASTER': ROUTER_MASTER_DESCRIPTION,
     ...Object.fromEntries(
         ['3014F711A0002B', '3014F711A0003C'].flatMap((serial): Array<[string, ParamsetDescription]> => [
             [`${serial}:0|MASTER`, ROUTER_MASTER_DESCRIPTION],
@@ -1446,11 +1460,11 @@ export const DEMO_PARAMSET_VALUES: Readonly<Record<string, Paramset>> = {
     'KEY_TRANSCEIVER|LINK': {LONG_PRESS_TIME: 0.4},
     'MAINTENANCE|VALUES': {UNREACH: false, STICKY_UNREACH: false, LOWBAT: false},
     '|MASTER': {ARR_TIMEOUT: 10},
-    // Task 97: the BSM routes, the PSM-2 could but does not
-    '000A1B2C3D4E5F:0|MASTER': {ROUTER_MODULE_ENABLED: true, ENABLE_ROUTING: true},
-    '0001D709A1B2C3:0|MASTER': {ROUTER_MODULE_ENABLED: false, ENABLE_ROUTING: true},
-    // Task 98: what the BSM reports as its routes
-    '000A1B2C3D4E5F|ROUTING_TABLE': BSM_ROUTING_TABLE,
+    // Task 97: the first plug routes, the second could but does not
+    '0001D709A1B2C3:0|MASTER': {ROUTER_MODULE_ENABLED: true, ENABLE_ROUTING: true},
+    '0001D70AB2C3D4:0|MASTER': {ROUTER_MODULE_ENABLED: false, ENABLE_ROUTING: true},
+    // Task 98: what it reports as its routes
+    '0001D709A1B2C3|ROUTING_TABLE': PLUG_ROUTING_TABLE,
     // the access points: they route, and their address says they are on the network
     ...Object.fromEntries(
         (

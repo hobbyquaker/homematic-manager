@@ -4,8 +4,9 @@ import {beforeEach, describe, expect, it} from 'vitest';
 import {MockTransport} from '../../lib/transport/MockTransport.js';
 import {mountApp} from '../../testHarness.js';
 
-const BSM = '000A1B2C3D4E5F';
-const PSM = '0001D709A1B2C3';
+/** The demo's plugs: one routes, the other could. An HmIP-BSM has no router module. */
+const PLUG = '0001D709A1B2C3';
+const IDLE = '0001D70AB2C3D4';
 const HAP = '3014F711A0002B';
 
 function rowOf(table: HTMLElement, address: string): HTMLElement {
@@ -48,16 +49,18 @@ describe('the routers of the radio tab (task 97)', () => {
         await waitFor(() => {
             expect(table.querySelectorAll('[data-row-id]')).toHaveLength(4);
         });
-        // the BSM routes, the PSM-2 could but does not; the battery devices are not listed
-        expect(rowOf(table, BSM).textContent).toContain('Schaltaktor Terrasse');
-        expect(rowOf(table, PSM).textContent).toContain('Steckdose Wohnzimmer');
-        expect(rowOf(table, PSM).textContent).toContain(PSM);
-        expect(rowOf(table, PSM).textContent).toContain('HmIP-PSM-2');
+        // the first plug routes, the second plug could but does not; the battery devices are not listed
+        expect(rowOf(table, PLUG).textContent).toContain('Steckdose Wohnzimmer');
+        expect(rowOf(table, IDLE).textContent).toContain('Steckdose Büro');
+        expect(rowOf(table, IDLE).textContent).toContain(IDLE);
+        expect(rowOf(table, IDLE).textContent).toContain('HmIP-PSMCO');
         expect(table.querySelector('[data-row-id="0001D8A9B7C6D5"]')).toBeNull();
-        expect(screen.getByTestId(`routing-switch-${BSM}`).getAttribute('aria-checked')).toBe('true');
-        expect(screen.getByTestId(`routing-switch-${PSM}`).getAttribute('aria-checked')).toBe('false');
-        expect(screen.getByTestId(`routing-switch-${BSM}`).textContent).toContain('an');
-        expect(screen.getByTestId(`routing-switch-${PSM}`).textContent).toContain('aus');
+        // mains-powered, but without a router module
+        expect(table.querySelector('[data-row-id="000A1B2C3D4E5F"]')).toBeNull();
+        expect(screen.getByTestId(`routing-switch-${PLUG}`).getAttribute('aria-checked')).toBe('true');
+        expect(screen.getByTestId(`routing-switch-${IDLE}`).getAttribute('aria-checked')).toBe('false');
+        expect(screen.getByTestId(`routing-switch-${PLUG}`).textContent).toContain('an');
+        expect(screen.getByTestId(`routing-switch-${IDLE}`).textContent).toContain('aus');
         await waitFor(() => {
             expect(table.textContent).toContain('3 von 4 routen');
         });
@@ -65,19 +68,19 @@ describe('the routers of the radio tab (task 97)', () => {
         await waitFor(() => {
             expect(hasCell(table, HAP, 'IP')).toBe(true);
         });
-        expect(hasCell(table, BSM, 'Funk')).toBe(true);
+        expect(hasCell(table, PLUG, 'Funk')).toBe(true);
         // the receive level against the access point, from the maintenance channel's values
         await waitFor(() => {
-            expect(screen.getByTestId(`router-rssi-${BSM}-rx`).textContent).toBe('-55');
+            expect(screen.getByTestId(`router-rssi-${PLUG}-rx`).textContent).toBe('-64');
         });
-        expect(screen.getByTestId(`router-rssi-${PSM}-tx`).textContent).toBe('-66');
+        expect(screen.getByTestId(`router-rssi-${IDLE}-tx`).textContent).toBe('-72');
     });
 
     it('asks before it switches, writes nothing on cancel, and the switch follows the write', async () => {
         await mountApp({transport, hash: '#/HmIP-RF/rssi'});
         await fireEvent.click(await waitFor(() => screen.getByTestId('radio-view-routers')));
         const toggle = await waitFor(() => {
-            const button = screen.getByTestId(`routing-switch-${PSM}`);
+            const button = screen.getByTestId(`routing-switch-${IDLE}`);
             expect(button.hasAttribute('disabled')).toBe(false);
             return button;
         });
@@ -85,9 +88,7 @@ describe('the routers of the radio tab (task 97)', () => {
         await fireEvent.click(toggle);
         const dialog = await waitFor(() => screen.getByTestId('routing-switch-dialog'));
         expect(within(dialog).getByText('Routing einschalten?')).toBeTruthy();
-        expect(within(dialog).getByTestId('routing-switch-text').textContent).toContain(
-            `Steckdose Wohnzimmer (${PSM})`,
-        );
+        expect(within(dialog).getByTestId('routing-switch-text').textContent).toContain(`Steckdose Büro (${IDLE})`);
         expect(dialog.textContent).toContain(`ROUTER_MODULE_ENABLED = true`);
         await fireEvent.click(within(dialog).getByTestId('routing-switch-cancel'));
         await waitFor(() => {
@@ -98,11 +99,11 @@ describe('the routers of the radio tab (task 97)', () => {
         await fireEvent.click(toggle);
         await fireEvent.click(await waitFor(() => screen.getByTestId('routing-switch-confirm')));
         await waitFor(() => {
-            expect(screen.getByTestId(`routing-switch-${PSM}`).getAttribute('aria-checked')).toBe('true');
+            expect(screen.getByTestId(`routing-switch-${IDLE}`).getAttribute('aria-checked')).toBe('true');
         });
         expect(transport.lastCall('paramset.put')).toEqual([
             'HmIP-RF',
-            [`${PSM}:0`],
+            [`${IDLE}:0`],
             'MASTER',
             {ROUTER_MODULE_ENABLED: true},
         ]);
@@ -111,29 +112,29 @@ describe('the routers of the radio tab (task 97)', () => {
         });
 
         // and off again: the question names what is lost
-        await fireEvent.click(screen.getByTestId(`routing-switch-${BSM}`));
+        await fireEvent.click(screen.getByTestId(`routing-switch-${PLUG}`));
         const off = await waitFor(() => screen.getByTestId('routing-switch-dialog'));
         expect(within(off).getByText('Routing ausschalten?')).toBeTruthy();
         expect(off.textContent).toContain('ROUTER_MODULE_ENABLED = false');
         await fireEvent.click(within(off).getByTestId('routing-switch-confirm'));
         await waitFor(() => {
-            expect(screen.getByTestId(`routing-switch-${BSM}`).getAttribute('aria-checked')).toBe('false');
+            expect(screen.getByTestId(`routing-switch-${PLUG}`).getAttribute('aria-checked')).toBe('false');
         });
     });
 
     it('reads the routing table of a router that routes, and of no other', async () => {
         await mountApp({transport, hash: '#/HmIP-RF/rssi'});
         await fireEvent.click(await waitFor(() => screen.getByTestId('radio-view-routers')));
-        const bsm = await waitFor(() => screen.getByTestId(`routing-table-${BSM}`));
-        const psm = screen.getByTestId(`routing-table-${PSM}`);
-        expect(psm.hasAttribute('disabled')).toBe(true);
-        expect(psm.getAttribute('title')).toBe('Routing ist an diesem Gerät ausgeschaltet');
-        expect(bsm.hasAttribute('disabled')).toBe(false);
+        const plug = await waitFor(() => screen.getByTestId(`routing-table-${PLUG}`));
+        const idle = await waitFor(() => screen.getByTestId(`routing-table-${IDLE}`));
+        expect(idle.hasAttribute('disabled')).toBe(true);
+        expect(idle.getAttribute('title')).toBe('Routing ist an diesem Gerät ausgeschaltet');
+        expect(plug.hasAttribute('disabled')).toBe(false);
 
         transport.reset();
-        await fireEvent.click(bsm);
+        await fireEvent.click(plug);
         await waitFor(() => {
-            expect(tableReadsOf(transport)).toEqual([['HmIP-RF', BSM, 'ROUTING_TABLE']]);
+            expect(tableReadsOf(transport)).toEqual([['HmIP-RF', PLUG, 'ROUTING_TABLE']]);
         });
         // one read, no description asked for, and the table is there
         const dialog = screen.getByTestId('router-table-dialog');
@@ -152,8 +153,8 @@ describe('the routers of the radio tab (task 97)', () => {
         await mountApp({transport, hash: '#/HmIP-RF/rssi'});
         await fireEvent.click(await waitFor(() => screen.getByTestId('radio-view-routers')));
         await waitFor(() => {
-            expect(screen.getByTestId(`routing-switch-${PSM}`).hasAttribute('disabled')).toBe(false);
-            expect(screen.getByTestId(`routing-switch-${BSM}`).hasAttribute('disabled')).toBe(false);
+            expect(screen.getByTestId(`routing-switch-${IDLE}`).hasAttribute('disabled')).toBe(false);
+            expect(screen.getByTestId(`routing-switch-${PLUG}`).hasAttribute('disabled')).toBe(false);
             // the connections are read last
             expect(hasCell(screen.getByTestId('routers-table'), HAP, 'IP')).toBe(true);
         });
@@ -173,12 +174,12 @@ describe('the router marker in the device table (task 97)', () => {
     it('marks the devices that route, not the capable ones that do not', async () => {
         const transport = new MockTransport({demo: true});
         await mountApp({transport, hash: '#/HmIP-RF/devices'});
-        const marker = await waitFor(() => screen.getByTestId(`router-${BSM}`));
+        const marker = await waitFor(() => screen.getByTestId(`router-${PLUG}`));
         expect(marker.getAttribute('title')).toBe('Leitet für andere HmIP-Geräte weiter');
         expect(marker.getAttribute('aria-label')).toBe('Router');
         // the type is still in the cell, before the marker
-        expect(marker.closest('.hmm-type-cell')?.textContent).toContain('HmIP-BSM');
-        expect(screen.queryByTestId(`router-${PSM}`)).toBeNull();
+        expect(marker.closest('.hmm-type-cell')?.textContent).toContain('HMIP-PSM');
+        expect(screen.queryByTestId(`router-${IDLE}`)).toBeNull();
     });
 
     it('draws no marker on BidCos', async () => {
@@ -227,25 +228,25 @@ describe('the routing graph of the radio tab (task 98)', () => {
             expect(screen.getByTestId('routing-read-status').textContent).toContain('Zuletzt gelesen');
         });
         expect(tableReads(transport)).toBe(1);
-        expect(tableReadsOf(transport)).toEqual([['HmIP-RF', BSM, 'ROUTING_TABLE']]);
+        expect(tableReadsOf(transport)).toEqual([['HmIP-RF', PLUG, 'ROUTING_TABLE']]);
 
-        // the BSM's neighbours on measured edges, the eTRV behind the wall remote
+        // the plug's neighbours on measured edges, the eTRV behind the wall remote
         const measured = (from: string, to: string): Element | null =>
             view.querySelector(`[data-testid="edge-${from}-${to}"]:not(.hmm-network-assumed)`);
-        expect(measured(BSM, AP)).not.toBeNull();
-        expect(measured(BSM, SWDO)).not.toBeNull();
-        expect(measured(BSM, WRC2)).not.toBeNull();
+        expect(measured(PLUG, AP)).not.toBeNull();
+        expect(measured(PLUG, SWDO)).not.toBeNull();
+        expect(measured(PLUG, WRC2)).not.toBeNull();
         expect(measured(WRC2, ETRV)).not.toBeNull();
-        // the PSM-2 does not route and nobody lists it: assumed at the access point
-        expect(view.querySelector(`[data-testid="edge-${AP}-${PSM}"]`)?.classList.contains('hmm-network-assumed')).toBe(
-            true,
-        );
+        // the second plug does not route and nobody lists it: assumed at the access point
+        expect(
+            view.querySelector(`[data-testid="edge-${AP}-${IDLE}"]`)?.classList.contains('hmm-network-assumed'),
+        ).toBe(true);
         expect(screen.getByTestId(`node-${AP}`).classList.contains('hmm-network-access-point')).toBe(true);
-        expect(screen.getByTestId(`node-${BSM}`).classList.contains('hmm-network-router')).toBe(true);
+        expect(screen.getByTestId(`node-${PLUG}`).classList.contains('hmm-network-router')).toBe(true);
         // the routes beside it
         const routes = within(screen.getByTestId('routing-routes'));
-        expect(routes.getByTestId(`route-row-${BSM}-${ETRV}`).textContent).toContain('Wandtaster Diele');
-        expect(routes.getByTestId(`route-row-${BSM}-${SWDO}`).textContent).toContain('-71 dBm');
+        expect(routes.getByTestId(`route-row-${PLUG}-${ETRV}`).textContent).toContain('Wandtaster Diele');
+        expect(routes.getByTestId(`route-row-${PLUG}-${SWDO}`).textContent).toContain('-71 dBm');
         expect(screen.getByTestId('routing-legend').textContent).toContain('Angenommen');
     });
 
@@ -269,9 +270,9 @@ describe('the routing graph of the radio tab (task 98)', () => {
         expect(edge(AP, DALI)?.querySelector('title')?.textContent).toContain('DALI Gateway: IP');
         expect(screen.getByTestId(`node-${DALI}`).classList.contains('hmm-network-device')).toBe(true);
         expect(edge(DRAP, DRS8)?.classList.contains('hmm-network-link-wired')).toBe(true);
-        expect(edge(AP, PSM)?.classList.contains('hmm-network-link-radio')).toBe(true);
-        expect(edge(AP, PSM)?.classList.contains('hmm-network-assumed')).toBe(true);
-        expect(edge(AP, PSM)?.querySelector('title')?.textContent).toContain('Funk (angenommen)');
+        expect(edge(AP, IDLE)?.classList.contains('hmm-network-link-radio')).toBe(true);
+        expect(edge(AP, IDLE)?.classList.contains('hmm-network-assumed')).toBe(true);
+        expect(edge(AP, IDLE)?.querySelector('title')?.textContent).toContain('Funk (angenommen)');
 
         const cells = (id: string): string[] =>
             [...screen.getByTestId(`route-row-${id}`).querySelectorAll('td')].map((cell) => cell.textContent);
@@ -287,10 +288,10 @@ describe('the routing graph of the radio tab (task 98)', () => {
             expect(screen.getByTestId('routing-read').hasAttribute('disabled')).toBe(false);
         });
         await fireEvent.click(screen.getByTestId('routing-read'));
-        const row = await waitFor(() => screen.getByTestId(`route-row-${BSM}-${SWDO}`));
+        const row = await waitFor(() => screen.getByTestId(`route-row-${PLUG}-${SWDO}`));
         expect([...row.querySelectorAll('td')].map((cell) => cell.textContent)[2]).toBe('Funk');
         // the access points are not asked
-        expect(tableReadsOf(transport)).toEqual([['HmIP-RF', BSM, 'ROUTING_TABLE']]);
+        expect(tableReadsOf(transport)).toEqual([['HmIP-RF', PLUG, 'ROUTING_TABLE']]);
     });
 
     it('says unknown where the system does not tell how a device is connected', async () => {
@@ -340,7 +341,7 @@ describe('the routing graph of the radio tab (task 98)', () => {
         }));
         await mountApp({transport, hash: '#/HmIP-RF/rssi'});
         await fireEvent.click(await waitFor(() => screen.getByTestId('radio-view-routers')));
-        const button = await waitFor(() => screen.getByTestId(`routing-table-${BSM}`));
+        const button = await waitFor(() => screen.getByTestId(`routing-table-${PLUG}`));
         await waitFor(() => {
             expect(button.getAttribute('title')).toContain('Ein Access Point im Netzwerk');
         });
@@ -367,7 +368,7 @@ describe('the routing graph of the radio tab (task 98)', () => {
             expect(screen.getByTestId('routing-read-status').textContent).toContain('Zuletzt gelesen');
         });
 
-        await fireEvent.click(screen.getByTestId(`node-${BSM}`));
+        await fireEvent.click(screen.getByTestId(`node-${PLUG}`));
         const dialog = await waitFor(() => screen.getByTestId('router-table-dialog'));
         await waitFor(() => {
             expect(within(dialog).getByTestId('route-3').textContent).toContain(ETRV);
@@ -379,7 +380,7 @@ describe('the routing graph of the radio tab (task 98)', () => {
         await waitFor(() => {
             expect(screen.getByTestId(`node-${SWDO}`).classList.contains('hmm-network-focus')).toBe(true);
         });
-        expect(screen.getByTestId(`route-row-${BSM}-${SWDO}`).classList.contains('hmm-network-row-focus')).toBe(true);
+        expect(screen.getByTestId(`route-row-${PLUG}-${SWDO}`).classList.contains('hmm-network-row-focus')).toBe(true);
     });
 
     it('keeps the last read across a reload, with its time, and reads nothing for it', async () => {
@@ -403,7 +404,7 @@ describe('the routing graph of the radio tab (task 98)', () => {
         await waitFor(() => {
             expect(screen.getByTestId('routing-read-status').textContent).toContain('Zuletzt gelesen');
         });
-        expect(screen.getByTestId(`route-row-${BSM}-${ETRV}`)).toBeTruthy();
+        expect(screen.getByTestId(`route-row-${PLUG}-${ETRV}`)).toBeTruthy();
         expect(tableReads(second)).toBe(0);
     });
 });

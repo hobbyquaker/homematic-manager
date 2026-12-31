@@ -7,8 +7,9 @@ import {DevicesStore} from './DevicesStore.svelte.js';
 import {NoticesStore} from './NoticesStore.svelte.js';
 import {RoutersStore} from './RoutersStore.svelte.js';
 
-const BSM = '000A1B2C3D4E5F';
-const PSM = '0001D709A1B2C3';
+/** The demo's plugs: one routes, the other could. An HmIP-BSM has no router module. */
+const PLUG = '0001D709A1B2C3';
+const IDLE = '0001D70AB2C3D4';
 /** The demo's access points on the network: they route, and are never asked for a table. */
 const HAP = '3014F711A0002B';
 const DRAP = '3014F711A0003C';
@@ -78,17 +79,17 @@ describe('the routers store (task 97)', () => {
         await routers.ensure('HmIP-RF');
 
         expect(routers.routers('HmIP-RF')).toEqual([
-            {address: PSM, enabled: false, network: false},
-            {address: BSM, enabled: true, network: false},
+            {address: PLUG, enabled: true, network: false},
+            {address: IDLE, enabled: false, network: false},
             {address: HAP, enabled: true, network: true},
             {address: DRAP, enabled: true, network: true},
         ]);
-        expect(routers.isRouting('HmIP-RF', BSM)).toBe(true);
-        expect(routers.isRouting('HmIP-RF', PSM)).toBe(false);
+        expect(routers.isRouting('HmIP-RF', PLUG)).toBe(true);
+        expect(routers.isRouting('HmIP-RF', IDLE)).toBe(false);
         expect(routers.isRouting('HmIP-RF', '0001D8A9B7C6D5')).toBe(false);
         expect(routers.hasRead('HmIP-RF')).toBe(true);
         // the values: channel 0 of the capable devices, nothing else
-        expect(masterReads(transport).sort()).toEqual([`${PSM}:0`, `${BSM}:0`, `${HAP}:0`, `${DRAP}:0`]);
+        expect(masterReads(transport).sort()).toEqual([`${PLUG}:0`, `${IDLE}:0`, `${HAP}:0`, `${DRAP}:0`]);
         // the three smoke detectors are one kind: one description for them, not three
         const described = transport.calls
             .filter((call) => call.method === 'paramset.description')
@@ -107,7 +108,7 @@ describe('the routers store (task 97)', () => {
         expect(transport.calls).toHaveLength(0);
 
         await routers.load('HmIP-RF');
-        expect(masterReads(transport).sort()).toEqual([`${PSM}:0`, `${BSM}:0`, `${HAP}:0`, `${DRAP}:0`]);
+        expect(masterReads(transport).sort()).toEqual([`${PLUG}:0`, `${IDLE}:0`, `${HAP}:0`, `${DRAP}:0`]);
         // the kinds are known: no description is asked for again
         expect(transport.countOf('paramset.description')).toBe(0);
     });
@@ -133,8 +134,8 @@ describe('the routers store (task 97)', () => {
         transport.fail('paramset.get', 'timeout');
         await routers.ensure('HmIP-RF');
         expect(routers.routers('HmIP-RF')).toEqual([
-            {address: PSM, enabled: undefined, network: false},
-            {address: BSM, enabled: undefined, network: false},
+            {address: PLUG, enabled: undefined, network: false},
+            {address: IDLE, enabled: undefined, network: false},
             {address: HAP, enabled: undefined, network: true},
             {address: DRAP, enabled: undefined, network: true},
         ]);
@@ -156,14 +157,14 @@ describe('the routers store (task 97)', () => {
         await devices.load('HmIP-RF');
         await routers.ensure('HmIP-RF');
 
-        expect(await routers.setRouting('HmIP-RF', PSM, true)).toBe(true);
+        expect(await routers.setRouting('HmIP-RF', IDLE, true)).toBe(true);
         expect(transport.lastCall('paramset.put')).toEqual([
             'HmIP-RF',
-            [`${PSM}:0`],
+            [`${IDLE}:0`],
             'MASTER',
             {ROUTER_MODULE_ENABLED: true},
         ]);
-        expect(routers.isRouting('HmIP-RF', PSM)).toBe(true);
+        expect(routers.isRouting('HmIP-RF', IDLE)).toBe(true);
         expect(routers.writing).toBe('');
     });
 
@@ -183,13 +184,13 @@ describe('the routers store (task 97)', () => {
                 faultString: 'Failure',
             })),
         );
-        expect(await routers.setRouting('HmIP-RF', BSM, false)).toBe(false);
-        expect(routers.isRouting('HmIP-RF', BSM)).toBe(true);
+        expect(await routers.setRouting('HmIP-RF', PLUG, false)).toBe(false);
+        expect(routers.isRouting('HmIP-RF', PLUG)).toBe(true);
         expect(notices.items.at(-1)?.message).toContain('Failure');
 
         transport.fail('paramset.put', 'connection lost');
-        expect(await routers.setRouting('HmIP-RF', BSM, false)).toBe(false);
-        expect(routers.isRouting('HmIP-RF', BSM)).toBe(true);
+        expect(await routers.setRouting('HmIP-RF', PLUG, false)).toBe(false);
+        expect(routers.isRouting('HmIP-RF', PLUG)).toBe(true);
         expect(routers.writing).toBe('');
     });
 });
@@ -236,7 +237,7 @@ describe('the routing tables (task 98)', () => {
         const {transport, devices, routers} = withStorage(storage);
         await devices.load('HmIP-RF');
         await routers.ensure('HmIP-RF');
-        expect(routers.tableTargets('HmIP-RF')).toEqual([BSM]);
+        expect(routers.tableTargets('HmIP-RF')).toEqual([PLUG]);
 
         const before = Date.now();
         const reading = routers.readTables('HmIP-RF');
@@ -245,13 +246,13 @@ describe('the routing tables (task 98)', () => {
         await routers.readTables('HmIP-RF');
         await reading;
         expect(routers.isReadingTables('HmIP-RF')).toBe(false);
-        // the PSM-2 does not route: its table is not asked for
+        // the second plug does not route: its table is not asked for
         // read at the device, which is what the table belongs to
-        expect(tableReads(transport)).toEqual([BSM]);
+        expect(tableReads(transport)).toEqual([PLUG]);
 
         const tables = routers.tablesOf('HmIP-RF');
         expect(tables?.readAt).toBeGreaterThanOrEqual(before);
-        expect(tables?.tables[BSM]?.entries?.map((entry) => entry.destination)).toEqual([
+        expect(tables?.tables[PLUG]?.entries?.map((entry) => entry.destination)).toEqual([
             '3014F711A0000418971558',
             '0011D3C9A1B2C3',
             '0001D8A9B7C6D5',
@@ -261,7 +262,7 @@ describe('the routing tables (task 98)', () => {
 
         // a new session with the same profile finds them without a read
         const next = withStorage(storage);
-        expect(next.routers.tablesOf('HmIP-RF')?.tables[BSM]?.entries).toHaveLength(4);
+        expect(next.routers.tablesOf('HmIP-RF')?.tables[PLUG]?.entries).toHaveLength(4);
         await Promise.resolve();
         expect(next.routers.tables['HmIP-RF']?.readAt).toBe(tables?.readAt);
         expect(tableReads(next.transport)).toEqual([]);
@@ -275,7 +276,7 @@ describe('the routing tables (task 98)', () => {
         await routers.ensure('HmIP-RF');
         transport.fail('paramset.get', 'timeout');
         await routers.readTables('HmIP-RF');
-        expect(routers.tablesOf('HmIP-RF')?.tables[BSM]).toMatchObject({address: BSM, error: 'timeout'});
+        expect(routers.tablesOf('HmIP-RF')?.tables[PLUG]).toMatchObject({address: PLUG, error: 'timeout'});
         expect(notices.items).toHaveLength(1);
         expect(notices.items[0]?.level).toBe('warn');
     });
@@ -295,8 +296,8 @@ describe('the routing tables (task 98)', () => {
         const routers = new RoutersStore(transport, notices, devices, {pauseMs: 60});
         await devices.load('HmIP-RF');
         await routers.ensure('HmIP-RF');
-        await routers.setRouting('HmIP-RF', PSM, true);
-        expect(routers.tableTargets('HmIP-RF')).toEqual([PSM, BSM]);
+        await routers.setRouting('HmIP-RF', IDLE, true);
+        expect(routers.tableTargets('HmIP-RF')).toEqual([PLUG, IDLE]);
 
         await routers.readTables('HmIP-RF');
         expect(times).toHaveLength(2);
@@ -308,16 +309,16 @@ describe('the routing tables (task 98)', () => {
         const describe = transport.handlerFor('paramset.description');
         transport.respond('paramset.description', async (...params) => ({
             ...(await describe(...params)),
-            ...(params[1] === `${BSM}:0` && params[2] === 'VALUES'
+            ...(params[1] === `${PLUG}:0` && params[2] === 'VALUES'
                 ? {IP_ADDRESS: {TYPE: 'STRING' as const, OPERATIONS: 5, FLAGS: 1}}
                 : {}),
         }));
         await devices.load('HmIP-RF');
         await routers.ensure('HmIP-RF');
-        expect(routers.routers('HmIP-RF')).toContainEqual({address: BSM, enabled: true, network: true});
+        expect(routers.routers('HmIP-RF')).toContainEqual({address: PLUG, enabled: true, network: true});
         expect(routers.tableTargets('HmIP-RF')).toEqual([]);
         await routers.readTables('HmIP-RF');
-        await routers.readTables('HmIP-RF', BSM);
+        await routers.readTables('HmIP-RF', PLUG);
         expect(tableReads(transport)).toEqual([]);
         expect(routers.tablesOf('HmIP-RF')).toBeUndefined();
     });
@@ -333,28 +334,28 @@ describe('the routing tables (task 98)', () => {
         });
         await devices.load('HmIP-RF');
         await routers.ensure('HmIP-RF');
-        expect(routers.routers('HmIP-RF')).toContainEqual({address: BSM, enabled: true, network: undefined});
+        expect(routers.routers('HmIP-RF')).toContainEqual({address: PLUG, enabled: true, network: undefined});
         expect(routers.tableTargets('HmIP-RF')).toEqual([]);
         // the next refresh asks again
         transport.respond('paramset.description', describe);
         await routers.load('HmIP-RF');
-        expect(routers.tableTargets('HmIP-RF')).toEqual([BSM]);
+        expect(routers.tableTargets('HmIP-RF')).toEqual([PLUG]);
     });
 
     it('reads one router alone and keeps the tables of the others', async () => {
         const {transport, devices, routers} = withStorage(new Storage());
         await devices.load('HmIP-RF');
         await routers.ensure('HmIP-RF');
-        await routers.setRouting('HmIP-RF', PSM, true);
+        await routers.setRouting('HmIP-RF', IDLE, true);
         await routers.readTables('HmIP-RF');
         transport.reset();
-        const reading = routers.readTables('HmIP-RF', PSM);
-        expect(routers.isReadingTable('HmIP-RF', PSM)).toBe(true);
-        expect(routers.isReadingTable('HmIP-RF', BSM)).toBe(false);
+        const reading = routers.readTables('HmIP-RF', IDLE);
+        expect(routers.isReadingTable('HmIP-RF', IDLE)).toBe(true);
+        expect(routers.isReadingTable('HmIP-RF', PLUG)).toBe(false);
         await reading;
-        expect(routers.isReadingTable('HmIP-RF', PSM)).toBe(false);
-        expect(tableReads(transport)).toEqual([PSM]);
-        expect(Object.keys(routers.tablesOf('HmIP-RF')?.tables ?? {}).sort()).toEqual([PSM, BSM].sort());
+        expect(routers.isReadingTable('HmIP-RF', IDLE)).toBe(false);
+        expect(tableReads(transport)).toEqual([IDLE]);
+        expect(Object.keys(routers.tablesOf('HmIP-RF')?.tables ?? {}).sort()).toEqual([IDLE, PLUG].sort());
     });
 });
 
@@ -371,7 +372,7 @@ describe('how the devices are connected', () => {
         expect(found?.[DRAP]).toBe('ip');
         expect(found?.[DALI]).toBe('ip');
         expect(found?.[DRS8]).toBe('wired');
-        expect(found?.[BSM]).toBe('radio');
+        expect(found?.[PLUG]).toBe('radio');
         // a gateway is no access point: it has no IP_ADDRESS
         expect(routers.accessPoints['HmIP-RF']).toEqual([HAP, DRAP]);
         // the values of the access points and of nobody else, and nothing over the air
@@ -388,7 +389,7 @@ describe('how the devices are connected', () => {
         transport.fail('paramset.get', 'timeout');
         await routers.ensureConnections('HmIP-RF');
         expect(routers.connections['HmIP-RF']?.[HAP]).toBe('unknown');
-        expect(routers.connections['HmIP-RF']?.[BSM]).toBe('radio');
+        expect(routers.connections['HmIP-RF']?.[PLUG]).toBe('radio');
 
         const other = setup();
         await other.devices.load('HmIP-RF');

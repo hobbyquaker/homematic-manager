@@ -9,15 +9,10 @@
     import ToolbarButton from 'occulite-ui/components/ToolbarButton';
     import type {DataTableColumn} from 'occulite-ui/table';
     import {getStores} from '../../lib/stores/context.js';
-    import {
-        maintenanceAddress,
-        routerCount,
-        routingTableAddress,
-        ROUTING_TABLE_PARAMSET,
-    } from '../../lib/util/routers.js';
+    import {routerCount, tableAccess, type RouterState, type TableAccess} from '../../lib/util/routers.js';
     import {deviceNames} from '../../lib/util/taxonomy.js';
 
-    import ParamsetDialog from '../paramset/ParamsetDialog.svelte';
+    import RouterTableDialog from './RouterTableDialog.svelte';
     import RoutingSwitchDialog from './RoutingSwitchDialog.svelte';
 
     interface Props {
@@ -55,6 +50,9 @@
     const enabledOf = $derived<Record<string, boolean | undefined>>(
         Object.fromEntries(states.map((state) => [state.address, state.enabled])),
     );
+    const stateOf = $derived<Record<string, RouterState>>(
+        Object.fromEntries(states.map((state) => [state.address, state])),
+    );
     const rows = $derived<DeviceDescription[]>(
         states
             .map((state) => index?.get(state.address))
@@ -73,8 +71,22 @@
         return deviceNames(view(device.ADDRESS), channels, 'room').join(', ');
     }
 
-    function tableAddressOf(device: DeviceDescription): string | undefined {
-        return routingTableAddress(device, index?.get(maintenanceAddress(device.ADDRESS)));
+    function accessOf(device: DeviceDescription): TableAccess {
+        const state = stateOf[device.ADDRESS];
+        return state === undefined ? 'unknown' : tableAccess(state);
+    }
+
+    function tableTitle(access: TableAccess): string {
+        switch (access) {
+            case 'readable':
+                return t('Read once from the device itself: costs duty cycle');
+            case 'off':
+                return t('Routing is switched off on this device');
+            case 'network':
+                return t('An access point on the network: its routing table cannot be read');
+            case 'unknown':
+                return t('unknown');
+        }
     }
 
     function stateText(enabled: boolean | undefined): string {
@@ -142,7 +154,10 @@
     function openTable(address: string): void {
         tableAddress = address;
         tableOpen = true;
+        void stores.routers.readTables(interfaceName, address);
     }
+
+    const tables = $derived(stores.routers.tablesOf(interfaceName)?.tables);
 
     const busy = $derived(stores.routers.isLoading(interfaceName));
 </script>
@@ -212,20 +227,16 @@
                 <span class="hmm-routing-label">{stateText(enabled)}</span>
             </button>
         {:else if column.key === 'table'}
-            {@const address = tableAddressOf(row)}
+            {@const access = accessOf(row)}
             <button
                 type="button"
                 class="hmm-inline-button"
-                disabled={address === undefined}
-                title={address === undefined
-                    ? t('The interface offers no routing table for this device')
-                    : t('Read once from the device itself: costs duty cycle')}
+                disabled={access !== 'readable' || stores.routers.isReadingTables(interfaceName)}
+                title={tableTitle(access)}
                 data-testid={`routing-table-${row.ADDRESS}`}
                 onclick={(event) => {
                     event.stopPropagation();
-                    if (address !== undefined) {
-                        openTable(address);
-                    }
+                    openTable(row.ADDRESS);
                 }}>{t('Routing table')}</button
             >
         {:else}
@@ -241,7 +252,12 @@
     on={switchOn}
     onconfirm={() => void stores.routers.setRouting(interfaceName, switchAddress, switchOn)}
 />
-<ParamsetDialog bind:open={tableOpen} {interfaceName} address={tableAddress} paramset={ROUTING_TABLE_PARAMSET} />
+<RouterTableDialog
+    bind:open={tableOpen}
+    router={tableAddress}
+    table={tables?.[tableAddress]}
+    reading={stores.routers.isReadingTable(interfaceName, tableAddress)}
+/>
 
 <style>
     /* the PARAMSETS buttons' look (DevicesPage); a router without a table to read shows it faded */

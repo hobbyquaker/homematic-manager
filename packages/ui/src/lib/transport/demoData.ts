@@ -462,8 +462,7 @@ const HMIP_DEVICES: DeviceDescription[] = [
         TYPE: 'MAINTENANCE',
         PARENT: '000A1B2C3D4E5F',
         PARENT_TYPE: 'HmIP-BSM',
-        // task 97/98: a router whose server offers its routing table
-        PARAMSETS: ['MASTER', 'VALUES', 'ROUTING_TABLE'],
+        PARAMSETS: ['MASTER', 'VALUES'],
         INDEX: 0,
         DIRECTION: 0,
         FLAGS: 3,
@@ -1231,23 +1230,6 @@ const BSM_ROUTES: ReadonlyArray<{destination: string; nextHop: string; distance:
         {destination: '0001D8A9B7C6D5', nextHop: '0001D8A9B7C6D5', distance: 1, rssi: -78},
         {destination: '3014F711A0001F', nextHop: '0001D8A9B7C6D5', distance: 2},
     ];
-const ROUTE_FIELDS = {
-    IP_DESTINATION_ADDRESS: {TYPE: 'STRING', OPERATIONS: 1, FLAGS: 1, DEFAULT: ''},
-    NEXT_HOP_ADDRESS: {TYPE: 'STRING', OPERATIONS: 1, FLAGS: 1, DEFAULT: ''},
-    DISTANCE: {TYPE: 'INTEGER', OPERATIONS: 1, FLAGS: 1, DEFAULT: 0, MIN: 0, MAX: 255},
-    RSSI: {TYPE: 'INTEGER', OPERATIONS: 1, FLAGS: 1, DEFAULT: 0, MIN: -128, MAX: 0},
-    IS_NEIGHBOUR: {TYPE: 'BOOL', OPERATIONS: 1, FLAGS: 1, DEFAULT: false},
-    IS_STATIC_ROUTE: {TYPE: 'BOOL', OPERATIONS: 1, FLAGS: 1, DEFAULT: false},
-    OM_ACCESS_CONTROLLER: {TYPE: 'BOOL', OPERATIONS: 1, FLAGS: 1, DEFAULT: false},
-} as const;
-const BSM_ROUTING_TABLE_DESCRIPTION: ParamsetDescription = Object.fromEntries(
-    BSM_ROUTES.flatMap((_, index) =>
-        Object.entries(ROUTE_FIELDS).map(([field, description]) => [
-            `DYNAMIC_ROUTE_${field}_${String(index)}`,
-            description,
-        ]),
-    ),
-) as ParamsetDescription;
 const BSM_ROUTING_TABLE: Paramset = Object.fromEntries(
     BSM_ROUTES.flatMap((route, index): Array<[string, string | number | boolean]> => [
         [`DYNAMIC_ROUTE_IP_DESTINATION_ADDRESS_${String(index)}`, route.destination],
@@ -1360,7 +1342,6 @@ export const DEMO_DESCRIPTIONS: Readonly<Record<string, ParamsetDescription>> = 
     // Task 97: the maintenance channel of the two router-capable devices
     '000A1B2C3D4E5F:0|MASTER': ROUTER_MASTER_DESCRIPTION,
     '0001D709A1B2C3:0|MASTER': ROUTER_MASTER_DESCRIPTION,
-    '000A1B2C3D4E5F:0|ROUTING_TABLE': BSM_ROUTING_TABLE_DESCRIPTION,
     // Task 58: the HmIP-SWSD smoke channel, by address (see DEMO_PARAMSET_VALUES)
     '0001D3C9000001:1|MASTER': SWSD_MASTER_DESCRIPTION,
     '0001D3C9000002:1|MASTER': SWSD_MASTER_DESCRIPTION,
@@ -1401,7 +1382,7 @@ export const DEMO_PARAMSET_VALUES: Readonly<Record<string, Paramset>> = {
     '000A1B2C3D4E5F:0|MASTER': {ROUTER_MODULE_ENABLED: true, ENABLE_ROUTING: true},
     '0001D709A1B2C3:0|MASTER': {ROUTER_MODULE_ENABLED: false, ENABLE_ROUTING: true},
     // Task 98: what the BSM reports as its routes
-    '000A1B2C3D4E5F:0|ROUTING_TABLE': BSM_ROUTING_TABLE,
+    '000A1B2C3D4E5F|ROUTING_TABLE': BSM_ROUTING_TABLE,
     // Task 58: the HmIP-SWSD smoke channels - by address, because the BidCos detectors' channel is
     // a SMOKE_DETECTOR too and has no GROUP_n
     '0001D3C9000001:1|MASTER': {...SWSD_MASTER, GROUP_1: true},

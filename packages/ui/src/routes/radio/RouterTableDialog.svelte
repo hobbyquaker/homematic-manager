@@ -10,9 +10,11 @@
         /** The router's device address. */
         router: string;
         table: RouterTable | undefined;
+        /** The router is being asked right now; an older table waits until it has answered. */
+        reading?: boolean;
     }
 
-    let {open = $bindable(false), router, table}: Props = $props();
+    let {open = $bindable(false), router, table, reading = false}: Props = $props();
 
     const stores = getStores();
     const t = stores.i18n.t;
@@ -21,7 +23,8 @@
 
 <!--
     Task 98: a router's own table from the network graph - task 26's graph and list, drawn from the
-    entries the last "Read routing tables" brought, so opening it costs no second read on air.
+    entries the last "Read routing tables" brought, so opening it costs no second read on air. The
+    routers' list opens it with a read of that one router.
 -->
 <Dialog
     bind:open
@@ -32,7 +35,11 @@
     movable
     testId="router-table-dialog"
 >
-    {#if table?.entries}
+    {#if reading}
+        <p class="hmm-router-table-reading" data-testid="router-table-reading" aria-live="polite">
+            {t('Asking the router for its table. This can take up to two minutes.')}
+        </p>
+    {:else if table?.entries}
         <RoutingTable self={router} cached={table.entries} readAt={table.readAt} />
     {:else if table?.error !== undefined}
         <p class="hmm-router-table-error" data-testid="router-table-error">
@@ -42,6 +49,11 @@
 </Dialog>
 
 <style>
+    .hmm-router-table-reading {
+        margin: 0;
+        color: var(--hmm-fg-muted);
+    }
+
     .hmm-router-table-error {
         margin: 0;
         color: var(--hmm-error);

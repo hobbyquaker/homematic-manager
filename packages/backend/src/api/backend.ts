@@ -109,7 +109,7 @@ import {nodeAuth} from 'occulite-client/node';
 
 import {RegaService, type RegaServiceOptions} from '../rega/client.js';
 import type {RegaAlarm} from '../rega/scripts.js';
-import type {RpcCallRecord, RpcOutValue} from '../rpc/client.js';
+import type {RpcCallOptions, RpcCallRecord, RpcOutValue} from '../rpc/client.js';
 import {listDevicesAnswer, type CallbackHandler} from '../rpc/server.js';
 import {ApiEventEmitter} from '../util/emitter.js';
 import {describeCallbackAddresses, staticNetwork, systemNetwork, type CallbackNetwork} from '../util/net.js';
@@ -133,6 +133,13 @@ export const REGA_CONNECT_WAIT_MS = 3000;
 
 /** The paramset keys that are names; any other key of a description request is a link's peer. */
 const OWN_PARAMSETS: ReadonlySet<string> = new Set(['MASTER', 'VALUES', 'SERVICE', 'ROUTING_TABLE']);
+
+/**
+ * A routing table is read from the router itself, and the interface process repeats the request for
+ * a while: 30 to 42 s were measured until it gave up on a device that did not answer. The usual limit
+ * of an RPC call would end the wait before the router had its chance.
+ */
+export const ROUTING_TABLE_TIMEOUT_MS = 110_000;
 
 /** How long the HmIP `getParamset(:0, VALUES)` sweep waits for the device list to settle. */
 export const HMIP_SWEEP_DELAY_MS = 1000;
@@ -1438,8 +1445,13 @@ export class Backend {
     }
 
     /** A read: straight to the interface, never queued. */
-    async #read(interfaceName: string, method: string, params: readonly RpcOutValue[]): Promise<RpcValue> {
-        return this.#requireManager().client(interfaceName).call(method, params);
+    async #read(
+        interfaceName: string,
+        method: string,
+        params: readonly RpcOutValue[],
+        options: RpcCallOptions = {},
+    ): Promise<RpcValue> {
+        return this.#requireManager().client(interfaceName).call(method, params, options);
     }
 
     /** A write: through the paced queue of that interface. */
@@ -1934,7 +1946,12 @@ export class Backend {
      */
 
     async #getParamset(interfaceName: string, address: string, paramset: string): Promise<Paramset> {
-        const answer: unknown = await this.#read(interfaceName, 'getParamset', [address, paramset]);
+        const answer: unknown = await this.#read(
+            interfaceName,
+            'getParamset',
+            [address, paramset],
+            paramset === 'ROUTING_TABLE' ? {timeoutMs: ROUTING_TABLE_TIMEOUT_MS} : {},
+        );
         const values: Record<string, ParamsetValue> = {};
         if (typeof answer === 'object' && answer !== null && !Array.isArray(answer)) {
             for (const [name, value] of Object.entries(answer)) {

@@ -57,6 +57,25 @@
     const stored = $derived(stores.routers.tablesOf(interfaceName));
     const progress = $derived(stores.routers.tableProgress[interfaceName]);
     const targets = $derived(stores.routers.tableTargets(interfaceName));
+    /**
+     * Why there is nothing to read, in words beside the button: a tooltip on a disabled button is
+     * never seen on a touch screen and rarely elsewhere.
+     */
+    const blocked = $derived.by(() => {
+        if (targets.length > 0) {
+            return '';
+        }
+        const routing = stores.routers.routers(interfaceName).filter((state) => state.enabled !== false);
+        if (stores.routers.isLoading(interfaceName) || !stores.routers.hasRead(interfaceName)) {
+            return t('Looking for routers…');
+        }
+        if (routing.length === 0) {
+            return t('No device has routing switched on, so there is no table to read.');
+        }
+        return routing.some((state) => state.network === true)
+            ? t('Only access points on the network route here, and their tables cannot be read.')
+            : t('The routers could not be read. Refresh the list and try again.');
+    });
     const routers = $derived(
         stores.routers
             .routers(interfaceName)
@@ -139,15 +158,21 @@
             type="button"
             class="hmm-button"
             disabled={progress !== undefined || targets.length === 0}
-            title={targets.length === 0
-                ? t('No router that routes offers its routing table')
-                : t('Each table is read from its router over the air, one after the other')}
+            title={blocked === '' ? t('Each table is read from its router over the air, one after the other') : blocked}
+            aria-describedby="hmm-routing-read-status"
             data-testid="routing-read"
             onclick={() => void stores.routers.readTables(interfaceName)}>{t('Read routing tables')}</button
         >
-        <span class="hmm-network-status" data-testid="routing-read-status" aria-live="polite">
+        <span
+            id="hmm-routing-read-status"
+            class="hmm-network-status"
+            data-testid="routing-read-status"
+            aria-live="polite"
+        >
             {#if progress !== undefined}
                 {t('Reading {done} of {total}…', {done: progress.done + 1, total: progress.total})}
+            {:else if blocked !== ''}
+                {blocked}
             {:else if stored !== undefined}
                 {t('Last read {time}', {time: formatDateTime(stored.readAt, stores.i18n.language)})}
             {:else}
@@ -286,6 +311,8 @@
         display: flex;
         flex-direction: column;
         gap: 6px;
+        /* the page is wider than a phone; this view fits the screen, so its sentences can be read */
+        max-width: calc(100vw - 20px);
         height: 100%;
         min-height: 0;
         overflow: auto;
@@ -303,7 +330,13 @@
         gap: 8px;
     }
 
+    /* two lines are kept free, so no message moves the graph */
     .hmm-network-status {
+        display: flex;
+        flex: 1 1 260px;
+        align-items: center;
+        min-height: 2.8em;
+        line-height: 1.4;
         color: var(--hmm-fg-muted);
     }
 

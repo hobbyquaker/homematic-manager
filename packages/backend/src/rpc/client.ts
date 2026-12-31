@@ -60,6 +60,8 @@ export interface RpcCallRecord {
 export interface RpcCallOptions {
     /** The origin of this call, when the caller knows it better than the client's resolver does. */
     readonly origin?: RpcOrigin;
+    /** How long this call may take, for a method that is known to need longer than the client's limit. */
+    readonly timeoutMs?: number;
 }
 
 /** Anything that answers `methodCall`; the tests pass a fake instead of a socket. */
@@ -224,10 +226,11 @@ export class RpcClient {
         }
         // resolved before the first await: the context that asked is the one that counts
         const origin = options.origin ?? this.#originOf();
+        const timeoutMs = options.timeoutMs ?? this.#timeoutMs;
         const started = Date.now();
         try {
-            const result = await withTimeout(this.#invoke(method, [...params]), this.#timeoutMs, () =>
-                connectionError(`${this.description}: ${method} timed out after ${String(this.#timeoutMs)} ms`),
+            const result = await withTimeout(this.#invoke(method, [...params]), timeoutMs, () =>
+                connectionError(`${this.description}: ${method} timed out after ${String(timeoutMs)} ms`),
             );
             this.#record(method, params, started, origin, {ok: true, result});
             return result;

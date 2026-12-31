@@ -27,6 +27,9 @@ export type WebSocketFactory = (url: string) => WebSocketLike;
 /** `WebSocket.OPEN`; spelled out so the transport does not need the global to exist. */
 const OPEN = 1;
 
+/** A routing table takes the router's own time; the backend gives it up to 110 s and answers then. */
+const ROUTING_TABLE_TIMEOUT_MS = 120_000;
+
 export interface WebSocketTransportOptions {
     /** `ws://host/api` or `wss://host/addons/hmm/api`. */
     readonly url: string;
@@ -158,15 +161,19 @@ export class WebSocketTransport implements Transport {
                 reject,
                 timer: undefined,
             };
+            const timeoutMs =
+                method === 'paramset.get' && params[2] === 'ROUTING_TABLE'
+                    ? Math.max(ROUTING_TABLE_TIMEOUT_MS, this.#requestTimeoutMs)
+                    : this.#requestTimeoutMs;
             pending.timer = setTimeout(() => {
                 this.#pending.delete(id);
                 reject(
                     new ApiRequestError({
-                        message: `${method} timed out after ${this.#requestTimeoutMs} ms`,
+                        message: `${method} timed out after ${timeoutMs} ms`,
                         kind: 'connection',
                     }),
                 );
-            }, this.#requestTimeoutMs);
+            }, timeoutMs);
             this.#pending.set(id, pending);
             try {
                 socket.send(JSON.stringify(frame));

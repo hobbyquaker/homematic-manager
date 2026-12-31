@@ -99,20 +99,31 @@ describe('the routers of the radio tab (task 97)', () => {
         });
     });
 
-    it('opens the routing table where the interface offers one, and only there', async () => {
+    it('reads the routing table of a router that routes, and of no other', async () => {
         await mountApp({transport, hash: '#/HmIP-RF/rssi'});
         await fireEvent.click(await waitFor(() => screen.getByTestId('radio-view-routers')));
         const bsm = await waitFor(() => screen.getByTestId(`routing-table-${BSM}`));
         const psm = screen.getByTestId(`routing-table-${PSM}`);
         expect(psm.hasAttribute('disabled')).toBe(true);
-        expect(psm.getAttribute('title')).toBe('Die Schnittstelle bietet für dieses Gerät keine Routing-Tabelle an');
+        expect(psm.getAttribute('title')).toBe('Routing ist an diesem Gerät ausgeschaltet');
         expect(bsm.hasAttribute('disabled')).toBe(false);
 
         transport.reset();
         await fireEvent.click(bsm);
         await waitFor(() => {
-            expect(transport.lastCall('paramset.get')).toEqual(['HmIP-RF', `${BSM}:0`, 'ROUTING_TABLE']);
+            expect(transport.lastCall('paramset.get')).toEqual(['HmIP-RF', BSM, 'ROUTING_TABLE']);
         });
+        // one read, no description asked for, and the table is there
+        const dialog = screen.getByTestId('router-table-dialog');
+        await waitFor(() => {
+            expect(within(dialog).getByTestId('route-3').textContent).toContain('3014F711A0001F');
+        });
+        expect(transport.countOf('paramset.get')).toBe(1);
+        expect(
+            transport.calls.some(
+                (call) => call.method === 'paramset.description' && call.params[2] === 'ROUTING_TABLE',
+            ),
+        ).toBe(false);
     });
 
     it('reads the values again on Refresh, never by itself', async () => {
@@ -177,10 +188,10 @@ describe('the routing graph of the radio tab (task 98)', () => {
         const view = await waitFor(() => screen.getByTestId('routing-network'));
 
         // before the click: every device straight at the access point, nothing read
-        expect(screen.getByTestId('routing-read-status').textContent).toContain('Noch nicht gelesen');
         await waitFor(() => {
             expect(screen.getByTestId('routing-read').hasAttribute('disabled')).toBe(false);
         });
+        expect(screen.getByTestId('routing-read-status').textContent).toContain('Noch nicht gelesen');
         expect(
             view.querySelector(`[data-testid="edge-${AP}-${SWDO}"]`)?.classList.contains('hmm-network-assumed'),
         ).toBe(true);
@@ -191,7 +202,7 @@ describe('the routing graph of the radio tab (task 98)', () => {
             expect(screen.getByTestId('routing-read-status').textContent).toContain('Zuletzt gelesen');
         });
         expect(tableReads(transport)).toBe(1);
-        expect(transport.lastCall('paramset.get')).toEqual(['HmIP-RF', `${BSM}:0`, 'ROUTING_TABLE']);
+        expect(transport.lastCall('paramset.get')).toEqual(['HmIP-RF', BSM, 'ROUTING_TABLE']);
 
         // the BSM's neighbours on measured edges, the eTRV behind the wall remote
         const measured = (from: string, to: string): Element | null =>
@@ -211,6 +222,48 @@ describe('the routing graph of the radio tab (task 98)', () => {
         expect(routes.getByTestId(`route-row-${BSM}-${ETRV}`).textContent).toContain('Wandtaster Diele');
         expect(routes.getByTestId(`route-row-${BSM}-${SWDO}`).textContent).toContain('-71 dBm');
         expect(screen.getByTestId('routing-legend').textContent).toContain('Angenommen');
+    });
+
+    it('says beside the button why no table can be read', async () => {
+        const transport = new MockTransport({demo: true});
+        const get = transport.handlerFor('paramset.get');
+        transport.respond('paramset.get', async (...params) =>
+            params[2] === 'MASTER' ? {ROUTER_MODULE_ENABLED: false} : get(...params),
+        );
+        await mountApp({transport, hash: '#/HmIP-RF/rssi'});
+        await fireEvent.click(await waitFor(() => screen.getByTestId('radio-view-routers')));
+        await fireEvent.click(screen.getByTestId('routers-mode-graph'));
+        await waitFor(() => {
+            expect(screen.getByTestId('routing-read-status').textContent).toContain(
+                'An keinem Gerät ist Routing eingeschaltet',
+            );
+        });
+        const button = screen.getByTestId('routing-read');
+        expect(button.hasAttribute('disabled')).toBe(true);
+        expect(button.getAttribute('aria-describedby')).toBe(screen.getByTestId('routing-read-status').id);
+    });
+
+    it('says so where only access points on the network route', async () => {
+        const transport = new MockTransport({demo: true});
+        const describe = transport.handlerFor('paramset.description');
+        transport.respond('paramset.description', async (...params) => ({
+            ...(await describe(...params)),
+            ...(params[2] === 'VALUES' ? {IP_ADDRESS: {TYPE: 'STRING' as const, OPERATIONS: 5, FLAGS: 1}} : {}),
+        }));
+        await mountApp({transport, hash: '#/HmIP-RF/rssi'});
+        await fireEvent.click(await waitFor(() => screen.getByTestId('radio-view-routers')));
+        const button = await waitFor(() => screen.getByTestId(`routing-table-${BSM}`));
+        await waitFor(() => {
+            expect(button.getAttribute('title')).toContain('Ein Access Point im Netzwerk');
+        });
+        expect(button.hasAttribute('disabled')).toBe(true);
+        await fireEvent.click(screen.getByTestId('routers-mode-graph'));
+        await waitFor(() => {
+            expect(screen.getByTestId('routing-read-status').textContent).toContain(
+                'Hier routen nur Access Points im Netzwerk',
+            );
+        });
+        expect(screen.getByTestId('routing-read').hasAttribute('disabled')).toBe(true);
     });
 
     it('opens a router’s own table from its node without reading it again, and focuses any other node', async () => {

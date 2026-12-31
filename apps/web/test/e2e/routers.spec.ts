@@ -26,7 +26,6 @@ function device(
     rxMode: number,
     channel: string,
     radio: number,
-    maintenance: string[] = ['MASTER', 'VALUES'],
 ): unknown[] {
     return [
         {
@@ -45,7 +44,7 @@ function device(
             VERSION: 1,
             PARENT: serial,
             PARENT_TYPE: type,
-            PARAMSETS: maintenance,
+            PARAMSETS: ['MASTER', 'VALUES'],
             INDEX: 0,
         },
         {
@@ -70,12 +69,7 @@ const ROUTER_FIXTURE: Record<string, unknown> = {
         rfd: {devices: []},
         hmip: {
             devices: [
-                // task 98: the BSM's server lists its routing table
-                ...device(BSM, 'HmIP-BSM', '2.10.4', 1, 'SWITCH_VIRTUAL_RECEIVER', 0x10_20_30, [
-                    'MASTER',
-                    'VALUES',
-                    'ROUTING_TABLE',
-                ]),
+                ...device(BSM, 'HmIP-BSM', '2.10.4', 1, 'SWITCH_VIRTUAL_RECEIVER', 0x10_20_30),
                 ...device(PSM, 'HmIP-PSM-2', '1.0.22', 1, 'SWITCH_VIRTUAL_RECEIVER', 0x1a_2b_3c),
                 ...device(WRC2, 'HmIP-WRC2', '1.2.6', 8, 'KEY_TRANSCEIVER', 0x4d_5e_6f),
             ],
@@ -163,9 +157,13 @@ test('the Routers view lists the capable devices and switches one after asking',
     await expect(table).toContainText('1 of 2 route');
     await expect(page.getByTestId(`routing-switch-${BSM}`)).toHaveAttribute('aria-checked', 'true');
     await expect(page.getByTestId(`routing-switch-${PSM}`)).toHaveAttribute('aria-checked', 'false');
-    // the BSM's server offers its table, the PSM-2's does not
+    // the BSM routes and has a table to read, the PSM-2 does not
     await expect(page.getByTestId(`routing-table-${BSM}`)).toBeEnabled();
     await expect(page.getByTestId(`routing-table-${PSM}`)).toBeDisabled();
+    await expect(page.getByTestId(`routing-table-${PSM}`)).toHaveAttribute(
+        'title',
+        'Routing is switched off on this device',
+    );
     await page.screenshot({path: testInfo.outputPath('routers-light.png')});
 
     // cancel writes nothing
@@ -236,4 +234,32 @@ test('the Graph reads the routing tables on the click only, and a router that do
     await page.setViewportSize({width: 390, height: 900});
     await expect(page.getByTestId('routing-graph')).toBeVisible();
     await page.screenshot({path: testInfo.outputPath('routing-graph-dark-phone.png'), fullPage: true});
+});
+
+test('without a router that routes the button is grey and the reason stands beside it, the graph where it was', async ({
+    page,
+}, testInfo) => {
+    await page.goto(`${host.url}#/HmIP-RF/rssi`);
+    await page.getByTestId('radio-view-routers').click();
+    await page.getByTestId('routers-mode-graph').click();
+    await expect(page.getByTestId('routing-read')).toBeEnabled();
+    const top = async (): Promise<number> => (await page.getByTestId('routing-graph').boundingBox())?.y ?? -1;
+    const before = await top();
+
+    await page.getByTestId('routers-mode-list').click();
+    await page.getByTestId(`routing-switch-${BSM}`).click();
+    await page.getByTestId('routing-switch-confirm').click();
+    await expect(page.getByTestId(`routing-switch-${BSM}`)).toHaveAttribute('aria-checked', 'false');
+    await page.getByTestId('routers-mode-graph').click();
+    await expect(page.getByTestId('routing-read')).toBeDisabled();
+    await expect(page.getByTestId('routing-read-status')).toContainText('No device has routing switched on');
+    expect(await top()).toBe(before);
+    await page.screenshot({path: testInfo.outputPath('routing-reason-light.png')});
+    await page.emulateMedia({colorScheme: 'dark'});
+    await page.screenshot({path: testInfo.outputPath('routing-reason-dark.png')});
+    await page.setViewportSize({width: 390, height: 900});
+    // the whole sentence is on a phone's screen
+    const reason = await page.getByTestId('routing-read-status').boundingBox();
+    expect((reason?.x ?? 0) + (reason?.width ?? 999)).toBeLessThanOrEqual(390);
+    await page.screenshot({path: testInfo.outputPath('routing-reason-dark-phone.png')});
 });

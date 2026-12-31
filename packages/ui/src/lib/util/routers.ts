@@ -1,5 +1,4 @@
 import type {DeviceDescription, Paramset, ParamsetDescription} from '@homematic-manager/core';
-import {asStringList} from '@homematic-manager/core';
 
 /**
  * Task 97: HmIP routers. A device with a router module has `ROUTER_MODULE_ENABLED` ("Device serves
@@ -17,7 +16,7 @@ import {asStringList} from '@homematic-manager/core';
  */
 export const ROUTER_PARAMETER = 'ROUTER_MODULE_ENABLED';
 
-/** The paramset task 26 draws, offered by a router whose server lists it. */
+/** The paramset task 26 draws. No interface process lists it in a device's `PARAMSETS`. */
 export const ROUTING_TABLE_PARAMSET = 'ROUTING_TABLE';
 
 /** Does this MASTER description of channel 0 belong to a device that can route? */
@@ -40,21 +39,45 @@ export function maintenanceAddress(deviceAddress: string): string {
 }
 
 /**
- * Where the routing table of a router is read: the first of the device and its channel 0 whose
- * `PARAMSETS` lists `ROUTING_TABLE`. `undefined` when neither does - then the server does not
- * offer the table for this device, and asking anyway would send a frame the device does not
- * answer (seen in the lab: retried for about 40 s, then `UNREACH`).
+ * Channel 0's VALUES parameter of a device with a network connection of its own, an access point for
+ * example. The interface process answers it from its cache.
  */
-export function routingTableAddress(
-    device: DeviceDescription,
-    maintenance: DeviceDescription | undefined,
-): string | undefined {
-    for (const candidate of [device, maintenance]) {
-        if (candidate !== undefined && (asStringList(candidate.PARAMSETS) ?? []).includes(ROUTING_TABLE_PARAMSET)) {
-            return candidate.ADDRESS;
-        }
+export const IP_ADDRESS_PARAMETER = 'IP_ADDRESS';
+
+/** `RX_MODE` of a device the interface process reaches over the network. */
+export const RX_MODE_IP = 14;
+
+/**
+ * Is this a device with a network connection? Its description says so, or its maintenance channel
+ * has an `IP_ADDRESS` - whatever the address is, and also while it has none.
+ */
+export function hasNetworkPort(
+    device: Pick<DeviceDescription, 'RX_MODE'>,
+    maintenanceValues: ParamsetDescription | undefined,
+): boolean {
+    return (
+        device.RX_MODE === RX_MODE_IP ||
+        (maintenanceValues !== undefined && Object.hasOwn(maintenanceValues, IP_ADDRESS_PARAMETER))
+    );
+}
+
+/**
+ * Can the routing table of this router be read, and if not, why not?
+ *
+ * `PARAMSETS` is no help: no interface process lists `ROUTING_TABLE` there, for any device. What
+ * counts is that the device routes, and that it is not on the network: a HAP on the LAN did not
+ * answer (measured: 30 to 42 s, then `UNREACH`), so an access point like it is never asked.
+ */
+export type TableAccess = 'readable' | 'off' | 'network' | 'unknown';
+
+export function tableAccess(state: Pick<RouterState, 'enabled' | 'network'>): TableAccess {
+    if (state.network === true) {
+        return 'network';
     }
-    return undefined;
+    if (state.enabled === undefined || state.network === undefined) {
+        return 'unknown';
+    }
+    return state.enabled ? 'readable' : 'off';
 }
 
 /** One router-capable device as the Routers view lists it. */
@@ -62,6 +85,8 @@ export interface RouterState {
     readonly address: string;
     /** `undefined` while the MASTER values have not been read (or the read failed). */
     readonly enabled: boolean | undefined;
+    /** On the network with a connection of its own; `undefined` while that is not known. */
+    readonly network: boolean | undefined;
 }
 
 /** "n of m route": how many capable devices have the router module switched on. */

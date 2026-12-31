@@ -40,6 +40,9 @@ import {
     type UpdateState,
 } from '../shared/ipc.js';
 
+/** A routing table takes the router's own time; the backend gives it up to 110 s and answers then. */
+const ROUTING_TABLE_TIMEOUT_MS = 120_000;
+
 /** The part of `ipcRenderer` the bridge uses. */
 export interface IpcRendererLike {
     on(channel: string, listener: (event: unknown, ...args: unknown[]) => void): unknown;
@@ -101,11 +104,15 @@ export class IpcTransport implements Transport {
         const id = this.#nextId;
         this.#nextId += 1;
         const frame: ApiFrame = {t: 'req', id, m: method, p: params};
+        const timeoutMs =
+            method === 'paramset.get' && params[2] === 'ROUTING_TABLE'
+                ? Math.max(ROUTING_TABLE_TIMEOUT_MS, this.#timeoutMs)
+                : this.#timeoutMs;
         return new Promise<ApiResult<M>>((resolve, reject) => {
             const timer = setTimeout(() => {
                 this.#pending.delete(id);
-                reject({message: `${method} timed out after ${this.#timeoutMs} ms`, kind: 'connection'});
-            }, this.#timeoutMs);
+                reject({message: `${method} timed out after ${timeoutMs} ms`, kind: 'connection'});
+            }, timeoutMs);
             this.#pending.set(id, {
                 method,
                 resolve: resolve as (value: unknown) => void,

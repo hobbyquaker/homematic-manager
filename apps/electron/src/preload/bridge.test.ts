@@ -120,6 +120,18 @@ describe('IpcTransport', () => {
         await expect(pending).resolves.toEqual({});
     });
 
+    it('gives a routing table longer than any other request', async () => {
+        vi.useFakeTimers();
+        try {
+            const pending = transport.request('paramset.get', 'HmIP-RF', 'A', 'ROUTING_TABLE');
+            await vi.advanceTimersByTimeAsync(110_000);
+            ipc.answer({t: 'res', id: 1, r: {}});
+            await expect(pending).resolves.toEqual({});
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('times a request out with kind connection', async () => {
         vi.useFakeTimers();
         try {

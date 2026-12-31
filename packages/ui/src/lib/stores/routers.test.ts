@@ -1,13 +1,13 @@
-import type {DeviceDescription} from '@homematic-manager/core';
 import {describe, expect, it} from 'vitest';
 
 import {MockTransport} from '../transport/MockTransport.js';
 import {
+    hasNetworkPort,
     isRouterCapable,
     maintenanceAddress,
     routerCount,
     routingEnabled,
-    routingTableAddress,
+    tableAccess,
 } from '../util/routers.js';
 
 import {DevicesStore} from './DevicesStore.svelte.js';
@@ -37,27 +37,32 @@ describe('the router helpers (task 97)', () => {
         expect(routingEnabled(undefined)).toBeUndefined();
     });
 
-    it('finds the routing table where PARAMSETS lists it, on the device or its channel 0', () => {
-        const device: DeviceDescription = {ADDRESS: 'A', TYPE: 'T', PARAMSETS: ['MASTER']};
-        const channel: DeviceDescription = {
-            ADDRESS: 'A:0',
-            TYPE: 'MAINTENANCE',
-            PARAMSETS: ['MASTER', 'ROUTING_TABLE'],
-        };
-        expect(routingTableAddress(device, channel)).toBe('A:0');
-        expect(routingTableAddress({...device, PARAMSETS: ['MASTER', 'ROUTING_TABLE']}, channel)).toBe('A');
-        // neither lists it: there is nothing to read, and asking anyway goes on air for nothing
-        expect(routingTableAddress(device, {...channel, PARAMSETS: ['MASTER', 'VALUES']})).toBeUndefined();
-        expect(routingTableAddress(device, undefined)).toBeUndefined();
+    it('reads the table of a radio router that routes, whatever PARAMSETS lists', () => {
+        expect(tableAccess({enabled: true, network: false})).toBe('readable');
+        expect(tableAccess({enabled: false, network: false})).toBe('off');
+        // an access point on the network does not answer, with routing on or off
+        expect(tableAccess({enabled: true, network: true})).toBe('network');
+        expect(tableAccess({enabled: false, network: true})).toBe('network');
+        // nothing is asked over the air on a guess
+        expect(tableAccess({enabled: undefined, network: false})).toBe('unknown');
+        expect(tableAccess({enabled: true, network: undefined})).toBe('unknown');
         expect(maintenanceAddress('A')).toBe('A:0');
+    });
+
+    it('knows a device on the network by its IP address parameter or its receive mode', () => {
+        const parameter = {TYPE: 'STRING', OPERATIONS: 5, FLAGS: 1} as const;
+        expect(hasNetworkPort({RX_MODE: 0}, {IP_ADDRESS: parameter})).toBe(true);
+        expect(hasNetworkPort({RX_MODE: 14}, {UNREACH: parameter})).toBe(true);
+        expect(hasNetworkPort({RX_MODE: 0}, {UNREACH: parameter})).toBe(false);
+        expect(hasNetworkPort({}, undefined)).toBe(false);
     });
 
     it('counts the routers that route among the capable ones', () => {
         expect(
             routerCount([
-                {address: 'A', enabled: true},
-                {address: 'B', enabled: false},
-                {address: 'C', enabled: undefined},
+                {address: 'A', enabled: true, network: false},
+                {address: 'B', enabled: false, network: false},
+                {address: 'C', enabled: undefined, network: false},
             ]),
         ).toEqual({routing: 1, capable: 3});
         expect(routerCount([])).toEqual({routing: 0, capable: 0});
@@ -85,8 +90,8 @@ describe('the routers store (task 97)', () => {
         await routers.ensure('HmIP-RF');
 
         expect(routers.routers('HmIP-RF')).toEqual([
-            {address: PSM, enabled: false},
-            {address: BSM, enabled: true},
+            {address: PSM, enabled: false, network: false},
+            {address: BSM, enabled: true, network: false},
         ]);
         expect(routers.isRouting('HmIP-RF', BSM)).toBe(true);
         expect(routers.isRouting('HmIP-RF', PSM)).toBe(false);
@@ -138,8 +143,8 @@ describe('the routers store (task 97)', () => {
         transport.fail('paramset.get', 'timeout');
         await routers.ensure('HmIP-RF');
         expect(routers.routers('HmIP-RF')).toEqual([
-            {address: PSM, enabled: undefined},
-            {address: BSM, enabled: undefined},
+            {address: PSM, enabled: undefined, network: false},
+            {address: BSM, enabled: undefined, network: false},
         ]);
         expect(notices.items).toHaveLength(1);
         expect(notices.items[0]?.message).toContain('ROUTER_MODULE_ENABLED');
@@ -234,12 +239,12 @@ describe('the routing tables (task 98)', () => {
         expect(routers.tablesOf('HmIP-RF')).toBeUndefined();
     });
 
-    it('reads the table of each router that routes and offers one, keeps it with its time, and in the browser', async () => {
+    it('reads the table of each router that routes, keeps it with its time, and in the browser', async () => {
         const storage = new Storage();
         const {transport, devices, routers} = withStorage(storage);
         await devices.load('HmIP-RF');
         await routers.ensure('HmIP-RF');
-        expect(routers.tableTargets('HmIP-RF')).toEqual([{router: BSM, address: `${BSM}:0`}]);
+        expect(routers.tableTargets('HmIP-RF')).toEqual([BSM]);
 
         const before = Date.now();
         const reading = routers.readTables('HmIP-RF');
@@ -249,7 +254,8 @@ describe('the routing tables (task 98)', () => {
         await reading;
         expect(routers.isReadingTables('HmIP-RF')).toBe(false);
         // the PSM-2 does not route: its table is not asked for
-        expect(tableReads(transport)).toEqual([`${BSM}:0`]);
+        // read at the device, which is what the table belongs to
+        expect(tableReads(transport)).toEqual([BSM]);
 
         const tables = routers.tablesOf('HmIP-RF');
         expect(tables?.readAt).toBeGreaterThanOrEqual(before);
@@ -277,20 +283,13 @@ describe('the routing tables (task 98)', () => {
         await routers.ensure('HmIP-RF');
         transport.fail('paramset.get', 'timeout');
         await routers.readTables('HmIP-RF');
-        expect(routers.tablesOf('HmIP-RF')?.tables[BSM]).toMatchObject({address: `${BSM}:0`, error: 'timeout'});
+        expect(routers.tablesOf('HmIP-RF')?.tables[BSM]).toMatchObject({address: BSM, error: 'timeout'});
         expect(notices.items).toHaveLength(1);
         expect(notices.items[0]?.level).toBe('warn');
     });
 
     it('pauses between two routers', async () => {
         const transport = new MockTransport({demo: true});
-        // the PSM-2 offers its table too, for this test
-        const list = transport.handlerFor('devices.list');
-        transport.respond('devices.list', async (...params) =>
-            (await list(...params)).map((device) =>
-                device.ADDRESS === `${PSM}:0` ? {...device, PARAMSETS: ['MASTER', 'VALUES', 'ROUTING_TABLE']} : device,
-            ),
-        );
         const times: number[] = [];
         const get = transport.handlerFor('paramset.get');
         transport.respond('paramset.get', (...params) => {
@@ -305,10 +304,64 @@ describe('the routing tables (task 98)', () => {
         await devices.load('HmIP-RF');
         await routers.ensure('HmIP-RF');
         await routers.setRouting('HmIP-RF', PSM, true);
-        expect(routers.tableTargets('HmIP-RF').map((target) => target.router)).toEqual([PSM, BSM]);
+        expect(routers.tableTargets('HmIP-RF')).toEqual([PSM, BSM]);
 
         await routers.readTables('HmIP-RF');
         expect(times).toHaveLength(2);
         expect((times[1] ?? 0) - (times[0] ?? 0)).toBeGreaterThanOrEqual(50);
+    });
+
+    it('never asks an access point on the network, and says why nothing can be read', async () => {
+        const {transport, devices, routers} = withStorage(new Storage());
+        const describe = transport.handlerFor('paramset.description');
+        transport.respond('paramset.description', async (...params) => ({
+            ...(await describe(...params)),
+            ...(params[1] === `${BSM}:0` && params[2] === 'VALUES'
+                ? {IP_ADDRESS: {TYPE: 'STRING' as const, OPERATIONS: 5, FLAGS: 1}}
+                : {}),
+        }));
+        await devices.load('HmIP-RF');
+        await routers.ensure('HmIP-RF');
+        expect(routers.routers('HmIP-RF')).toContainEqual({address: BSM, enabled: true, network: true});
+        expect(routers.tableTargets('HmIP-RF')).toEqual([]);
+        await routers.readTables('HmIP-RF');
+        await routers.readTables('HmIP-RF', BSM);
+        expect(tableReads(transport)).toEqual([]);
+        expect(routers.tablesOf('HmIP-RF')).toBeUndefined();
+    });
+
+    it('asks nothing while it is not known whether a router is on the network', async () => {
+        const {transport, devices, routers} = withStorage(new Storage());
+        const describe = transport.handlerFor('paramset.description');
+        transport.respond('paramset.description', (...params) => {
+            if (params[2] === 'VALUES') {
+                throw new Error('timeout');
+            }
+            return describe(...params);
+        });
+        await devices.load('HmIP-RF');
+        await routers.ensure('HmIP-RF');
+        expect(routers.routers('HmIP-RF')).toContainEqual({address: BSM, enabled: true, network: undefined});
+        expect(routers.tableTargets('HmIP-RF')).toEqual([]);
+        // the next refresh asks again
+        transport.respond('paramset.description', describe);
+        await routers.load('HmIP-RF');
+        expect(routers.tableTargets('HmIP-RF')).toEqual([BSM]);
+    });
+
+    it('reads one router alone and keeps the tables of the others', async () => {
+        const {transport, devices, routers} = withStorage(new Storage());
+        await devices.load('HmIP-RF');
+        await routers.ensure('HmIP-RF');
+        await routers.setRouting('HmIP-RF', PSM, true);
+        await routers.readTables('HmIP-RF');
+        transport.reset();
+        const reading = routers.readTables('HmIP-RF', PSM);
+        expect(routers.isReadingTable('HmIP-RF', PSM)).toBe(true);
+        expect(routers.isReadingTable('HmIP-RF', BSM)).toBe(false);
+        await reading;
+        expect(routers.isReadingTable('HmIP-RF', PSM)).toBe(false);
+        expect(tableReads(transport)).toEqual([PSM]);
+        expect(Object.keys(routers.tablesOf('HmIP-RF')?.tables ?? {}).sort()).toEqual([PSM, BSM].sort());
     });
 });

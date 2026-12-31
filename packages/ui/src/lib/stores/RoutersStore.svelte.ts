@@ -1,13 +1,14 @@
-import type {DeviceDescription, Transport} from '@homematic-manager/core';
+import type {DeviceDescription, ParamsetDescription, Transport} from '@homematic-manager/core';
 import {paramsetIdentity} from '@homematic-manager/core';
 
 import {
+    hasNetworkPort,
     isRouterCapable,
     maintenanceAddress,
     ROUTER_PARAMETER,
     routingEnabled,
-    routingTableAddress,
     ROUTING_TABLE_PARAMSET,
+    tableAccess,
     type RouterState,
 } from '../util/routers.js';
 import {parseRoutingTable, type RoutingEntry} from '../util/routingTable.js';
@@ -20,7 +21,7 @@ import type {NoticesStore} from './NoticesStore.svelte.js';
 export interface RouterTable {
     /** When the read ended (ms since the epoch). */
     readonly readAt: number;
-    /** Where it was read from: the device or its channel 0, whichever lists `ROUTING_TABLE`. */
+    /** Where it was read from: the device's address. */
     readonly address: string;
     readonly entries?: RoutingEntry[] | undefined;
     readonly error?: string | undefined;
@@ -47,16 +48,20 @@ const TABLES_STORAGE_KEY = 'hmm.routingTables';
 interface Entry {
     readonly capable: boolean;
     readonly enabled: boolean | undefined;
+    readonly network: boolean | undefined;
 }
+
+const NOT_CAPABLE: Entry = {capable: false, enabled: undefined, network: undefined};
 
 /**
  * Task 97: which HmIP devices can route for others, and which do.
  *
- * Two reads per device, both answered by hmipserver without a frame on air (measured on a lab
- * system, 2026-10-14): the MASTER **description** of channel 0 decides whether the device has a
+ * Two reads per device, both answered by the interface process without a frame on air (measured on
+ * a lab system, 2026-10-14): the MASTER **description** of channel 0 decides whether the device has a
  * router module - asked once per paramset identity (type, firmware, version), so a hundred
  * devices of five kinds are five requests - and the MASTER **values** of the capable ones say
- * whether the module is switched on. Both are read once per device and session ({@link ensure},
+ * whether the module is switched on. The VALUES description of a capable kind tells an access point
+ * on the network from a radio router ({@link hasNetworkPort}). All of them are read once per device and session ({@link ensure},
  * what the device table's marker needs), and again only when the user asks ({@link load}, the
  * Routers view's Refresh). Never on a timer.
  *
@@ -74,14 +79,14 @@ export class RoutersStore {
     writing = $state('');
     /** Task 98: the routing tables per interface, from the last read (or the browser's storage). */
     tables = $state<Record<string, InterfaceTables>>({});
-    /** Task 98: the read in progress, per interface: how many routers of how many. */
-    tableProgress = $state<Record<string, {done: number; total: number} | undefined>>({});
+    /** Task 98: the read in progress, per interface: how many routers of how many, and which are left. */
+    tableProgress = $state<Record<string, {done: number; total: number; waiting: readonly string[]} | undefined>>({});
 
     readonly #transport: Transport;
     readonly #notices: NoticesStore;
     readonly #devices: DevicesStore;
-    /** Paramset identity -> capable. Plain: a cache, never rendered. */
-    readonly #capability: Record<string, boolean> = {};
+    /** Paramset identity -> what its description said. Plain: a cache, never rendered. */
+    readonly #kinds: Record<string, boolean> = {};
     /** The reads in flight per interface, so a second caller waits for the first. */
     readonly #running: Record<string, Promise<void> | undefined> = {};
 
@@ -107,7 +112,11 @@ export class RoutersStore {
         return this.#devices
             .devices(interfaceName)
             .filter((device) => known[device.ADDRESS]?.capable === true)
-            .map((device) => ({address: device.ADDRESS, enabled: known[device.ADDRESS]?.enabled}));
+            .map((device) => ({
+                address: device.ADDRESS,
+                enabled: known[device.ADDRESS]?.enabled,
+                network: known[device.ADDRESS]?.network,
+            }));
     }
 
     /** Is the router module of this device switched on? `false` while that is not known. */
@@ -178,12 +187,12 @@ export class RoutersStore {
             for (const device of todo) {
                 const channel = index.get(maintenanceAddress(device.ADDRESS));
                 if (!channel) {
-                    this.#set(interfaceName, device.ADDRESS, {capable: false, enabled: undefined});
+                    this.#set(interfaceName, device.ADDRESS, NOT_CAPABLE);
                     continue;
                 }
                 const capable = await this.#capable(interfaceName, device, channel);
                 if (!capable) {
-                    this.#set(interfaceName, device.ADDRESS, {capable: false, enabled: undefined});
+                    this.#set(interfaceName, device.ADDRESS, NOT_CAPABLE);
                     continue;
                 }
                 let enabled: boolean | undefined;
@@ -198,7 +207,8 @@ export class RoutersStore {
                 } catch (error) {
                     failure ??= error;
                 }
-                this.#set(interfaceName, device.ADDRESS, {capable: true, enabled});
+                const network = await this.#network(interfaceName, device, channel);
+                this.#set(interfaceName, device.ADDRESS, {capable: true, enabled, network});
             }
             this.readAt = {...this.readAt, [interfaceName]: Date.now()};
         } finally {
@@ -210,31 +220,52 @@ export class RoutersStore {
         }
     }
 
-    /** The capability of a device's kind, from its channel-0 MASTER description; cached by identity. */
+    /** The capability of a device's kind, from its channel-0 MASTER description. */
     async #capable(interfaceName: string, device: DeviceDescription, channel: DeviceDescription): Promise<boolean> {
+        return (await this.#kind(interfaceName, device, channel, 'MASTER', isRouterCapable)) ?? false;
+    }
+
+    /** Does this kind of router have a network connection of its own? `undefined` when nobody says. */
+    async #network(
+        interfaceName: string,
+        device: DeviceDescription,
+        channel: DeviceDescription,
+    ): Promise<boolean | undefined> {
+        return this.#kind(interfaceName, device, channel, 'VALUES', (description) =>
+            hasNetworkPort(device, description),
+        );
+    }
+
+    /**
+     * What a paramset description of channel 0 says about a kind of device; one request per paramset
+     * identity (type, firmware, version). `undefined` when the interface did not answer.
+     */
+    async #kind(
+        interfaceName: string,
+        device: DeviceDescription,
+        channel: DeviceDescription,
+        paramset: 'MASTER' | 'VALUES',
+        test: (description: ParamsetDescription) => boolean,
+    ): Promise<boolean | undefined> {
         let identity: string;
         try {
-            identity = paramsetIdentity(interfaceName, channel, 'MASTER', device);
+            identity = paramsetIdentity(interfaceName, channel, paramset, device);
         } catch {
-            identity = `${interfaceName}|${channel.ADDRESS}|MASTER`;
+            identity = `${interfaceName}|${channel.ADDRESS}|${paramset}`;
         }
-        const cached = this.#capability[identity];
+        const cached = this.#kinds[identity];
         if (cached !== undefined) {
             return cached;
         }
         try {
-            const description = await this.#transport.request(
-                'paramset.description',
-                interfaceName,
-                channel.ADDRESS,
-                'MASTER',
+            const result = test(
+                await this.#transport.request('paramset.description', interfaceName, channel.ADDRESS, paramset),
             );
-            const capable = isRouterCapable(description);
-            this.#capability[identity] = capable;
-            return capable;
+            this.#kinds[identity] = result;
+            return result;
         } catch {
             // nobody asked for this description: no notice, and the device is asked again next time
-            return false;
+            return undefined;
         }
     }
 
@@ -269,7 +300,11 @@ export class RoutersStore {
                 );
                 return false;
             }
-            this.#set(interfaceName, address, {capable: true, enabled: on});
+            this.#set(interfaceName, address, {
+                capable: true,
+                enabled: on,
+                network: this.entries[interfaceName]?.[address]?.network,
+            });
             return true;
         } catch (error) {
             this.#notices.fromError(error, `putParamset ${maintenanceAddress(address)} MASTER ${ROUTER_PARAMETER}`);
@@ -325,41 +360,43 @@ export class RoutersStore {
         return this.tableProgress[interfaceName] !== undefined;
     }
 
-    /** The routers whose table can be read: the module on, and the interface offering the table. */
-    tableTargets(interfaceName: string): Array<{router: string; address: string}> {
-        const index = this.#devices.index(interfaceName);
-        if (!index) {
-            return [];
-        }
+    /** The routers whose table can be read: the module on, and not on the network. */
+    tableTargets(interfaceName: string): string[] {
         return this.routers(interfaceName)
-            .filter((state) => state.enabled === true)
-            .flatMap((state) => {
-                const device = index.get(state.address);
-                const address = device
-                    ? routingTableAddress(device, index.get(maintenanceAddress(state.address)))
-                    : undefined;
-                return address === undefined ? [] : [{router: state.address, address}];
-            });
+            .filter((state) => tableAccess(state) === 'readable')
+            .map((state) => state.address);
+    }
+
+    /** Is this router's table being read right now, or waiting for its turn? */
+    isReadingTable(interfaceName: string, router: string): boolean {
+        return this.tableProgress[interfaceName]?.waiting.includes(router) === true;
     }
 
     /**
-     * Task 98: reads the routing table of every router that routes and offers one - only when the
-     * user asks for it. Each read goes to the device over the air (measured 2026-10-14: a frame,
+     * Task 98: reads the routing table of every router that has one to read - or of the one named -
+     * only when the user asks for it. Each read goes to the device over the air (measured 2026-10-14: a frame,
      * retried for about 40 s when the device does not answer), so they go one at a time with a
      * pause between them, and the result is kept - in this session and in the browser - with the
      * time of the read. Never on a timer. A router that does not answer keeps its error and the
      * read goes on with the next one.
      */
-    async readTables(interfaceName: string): Promise<void> {
+    async readTables(interfaceName: string, only?: string): Promise<void> {
         if (this.isReadingTables(interfaceName)) {
             return;
         }
-        const targets = this.tableTargets(interfaceName);
-        this.tableProgress = {...this.tableProgress, [interfaceName]: {done: 0, total: targets.length}};
-        const tables: Record<string, RouterTable> = {};
+        const targets = this.tableTargets(interfaceName).filter((router) => only === undefined || router === only);
+        if (targets.length === 0) {
+            return;
+        }
+        this.tableProgress = {
+            ...this.tableProgress,
+            [interfaceName]: {done: 0, total: targets.length, waiting: targets},
+        };
+        // one router's table joins the others that were read before; a full read starts afresh
+        const tables: Record<string, RouterTable> = only === undefined ? {} : {...this.tablesOf(interfaceName)?.tables};
         let failed = 0;
         try {
-            for (const [position, target] of targets.entries()) {
+            for (const [position, router] of targets.entries()) {
                 if (position > 0 && this.#pauseMs > 0) {
                     await new Promise((resolve) => setTimeout(resolve, this.#pauseMs));
                 }
@@ -367,25 +404,29 @@ export class RoutersStore {
                     const values = await this.#transport.request(
                         'paramset.get',
                         interfaceName,
-                        target.address,
+                        router,
                         ROUTING_TABLE_PARAMSET,
                     );
-                    tables[target.router] = {
+                    tables[router] = {
                         readAt: Date.now(),
-                        address: target.address,
+                        address: router,
                         entries: parseRoutingTable(values),
                     };
                 } catch (error) {
                     failed += 1;
-                    tables[target.router] = {
+                    tables[router] = {
                         readAt: Date.now(),
-                        address: target.address,
+                        address: router,
                         error: error instanceof Error ? error.message : String(error),
                     };
                 }
                 this.tableProgress = {
                     ...this.tableProgress,
-                    [interfaceName]: {done: position + 1, total: targets.length},
+                    [interfaceName]: {
+                        done: position + 1,
+                        total: targets.length,
+                        waiting: targets.slice(position + 1),
+                    },
                 };
             }
         } finally {

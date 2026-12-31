@@ -8,6 +8,13 @@ Versions before 3.0 are in the [releases](https://github.com/hobbyquaker/homemat
 
 ## [Unreleased]
 
+### Fixed
+
+- **Radio > Routers: "Read routing tables" can be used.** The button in the graph and the one of each router in the list
+  waited for something no CCU reports and stayed grey on every system. They are now available for each HmIP device that
+  has routing switched on, except access points on the network, which did not answer such a request. Where there is
+  nothing to read, the reason stands beside the button. A router has up to two minutes to answer. (#174, @Dodai)
+
 ## [4.0.4] — 2026-12-31
 
 ### Fixed

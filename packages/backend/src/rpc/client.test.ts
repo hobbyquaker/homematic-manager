@@ -100,6 +100,19 @@ describe('RpcClient', () => {
         expect((error as BackendError).message).toContain('timed out after 20 ms');
     });
 
+    it('lets one call take longer than the rest', async () => {
+        const transport: RpcTransport = {
+            methodCall(_method, _params, callback) {
+                setTimeout(() => {
+                    callback(null, 'late');
+                }, 60);
+            },
+        };
+        const {rpc} = client(() => 'never', {timeoutMs: 20, createTransport: () => transport});
+        await expect(rpc.call('getParamset', ['A', 'ROUTING_TABLE'], {timeoutMs: 2000})).resolves.toBe('late');
+        await expect(rpc.call('getParamset', ['A', 'MASTER'])).rejects.toThrow('timed out after 20 ms');
+    });
+
     it('ignores a second answer to the same call', async () => {
         let seen = 0;
         const transport: RpcTransport = {

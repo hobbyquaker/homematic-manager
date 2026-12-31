@@ -163,6 +163,18 @@ describe('WebSocketTransport', () => {
         await assertion;
     });
 
+    it('gives a routing table longer than any other request', async () => {
+        const transport = makeTransport();
+        FakeWebSocket.last.open();
+        const table = transport.request('paramset.get', 'HmIP-RF', 'A', 'ROUTING_TABLE');
+        const values = transport.request('paramset.get', 'HmIP-RF', 'A:0', 'VALUES');
+        const late = expect(values).rejects.toMatchObject({message: 'paramset.get timed out after 1000 ms'});
+        await vi.advanceTimersByTimeAsync(110_000);
+        await late;
+        FakeWebSocket.last.receive({t: 'res', id: 1, r: {}});
+        await expect(table).resolves.toEqual({});
+    });
+
     it('times out a request that is never answered', async () => {
         const transport = makeTransport();
         FakeWebSocket.last.open();

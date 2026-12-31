@@ -1394,9 +1394,17 @@ export const UI_MESSAGES: MessageCatalogue = {
         de: 'Schreibt ROUTER_MODULE_ENABLED = {value} in den MASTER-Parametersatz von {address}.',
         en: 'Writes ROUTER_MODULE_ENABLED = {value} to the MASTER paramset of {address}.',
     },
-    'The interface offers no routing table for this device': {
-        de: 'Die Schnittstelle bietet für dieses Gerät keine Routing-Tabelle an',
-        en: 'The interface offers no routing table for this device',
+    'Routing is switched off on this device': {
+        de: 'Routing ist an diesem Gerät ausgeschaltet',
+        en: 'Routing is switched off on this device',
+    },
+    'An access point on the network: its routing table cannot be read': {
+        de: 'Ein Access Point im Netzwerk: seine Routing-Tabelle lässt sich nicht lesen',
+        en: 'An access point on the network: its routing table cannot be read',
+    },
+    'Asking the router for its table. This can take up to two minutes.': {
+        de: 'Der Router wird nach seiner Tabelle gefragt. Das kann bis zu zwei Minuten dauern.',
+        en: 'Asking the router for its table. This can take up to two minutes.',
     },
     'Read once from the device itself: costs duty cycle': {
         de: 'Einmal direkt vom Gerät gelesen: kostet Duty Cycle',
@@ -1409,9 +1417,18 @@ export const UI_MESSAGES: MessageCatalogue = {
     Routes: {de: 'Routen', en: 'Routes'},
     'Routing graph': {de: 'Routing-Graph', en: 'Routing graph'},
     'Read routing tables': {de: 'Routing-Tabellen lesen', en: 'Read routing tables'},
-    'No router that routes offers its routing table': {
-        de: 'Kein routender Router bietet seine Routing-Tabelle an',
-        en: 'No router that routes offers its routing table',
+    'Looking for routers…': {de: 'Router werden gesucht…', en: 'Looking for routers…'},
+    'No device has routing switched on, so there is no table to read.': {
+        de: 'An keinem Gerät ist Routing eingeschaltet, es gibt also keine Tabelle zu lesen.',
+        en: 'No device has routing switched on, so there is no table to read.',
+    },
+    'Only access points on the network route here, and their tables cannot be read.': {
+        de: 'Hier routen nur Access Points im Netzwerk, und deren Tabellen lassen sich nicht lesen.',
+        en: 'Only access points on the network route here, and their tables cannot be read.',
+    },
+    'The routers could not be read. Refresh the list and try again.': {
+        de: 'Die Router konnten nicht gelesen werden. Aktualisieren Sie die Liste und versuchen Sie es erneut.',
+        en: 'The routers could not be read. Refresh the list and try again.',
     },
     'Each table is read from its router over the air, one after the other': {
         de: 'Jede Tabelle wird per Funk von ihrem Router gelesen, eine nach der anderen',

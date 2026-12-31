@@ -12,7 +12,12 @@ Versions before 3.0 are in the [releases](https://github.com/hobbyquaker/homemat
 
 - **HmIP-eTRV: the whisper mode is where the CCU has it**, in the easy view with the thermostat's other settings, as
   "Normal mode / Whisper mode" and with its help text. It stood below the week profile as "Inactive / Active". The
-  descaling day has the names of the weekdays; its list had shown wrong ones. (FernetMenta, ioBroker forum)
+  descaling day has the names of the weekdays; its list had shown wrong ones. (@FernetMenta, ioBroker forum)
+- **Times and percentages instead of the numbers a device stores**, with the entries the CCU has: an HmIP-eTRV's descaling
+  time is "11:00", no longer 22, its valve positions "15 %" and "100 %", no longer 0.15 and 1. The same goes for the
+  boost duration, the temperature offset and the open-window temperature of the thermostats, the intervals and the
+  brightness filter of the motion and presence detectors, and the hysteresis of the heating controllers. A value the
+  list lacks is shown and stays as it is. The expert view keeps the numbers. (@FernetMenta, ioBroker forum)
 - **Parameters the CCU keeps to its expert users are in the expert view only**, such as the mode of the temperature fall
   detection of an HmIP-eTRV.
 
@@ -20,7 +25,7 @@ Versions before 3.0 are in the [releases](https://github.com/hobbyquaker/homemat
 
 - **Bit fields are checkboxes instead of a number:** the permission of an HmIP-FWI's channels (codes 1 to 20 and the
   bell button), the channels whose running transmissions a new one cancels (HmIP-FWI, keys and inputs), and the DALI
-  groups of an HmIP-DRG-DALI. The expert view keeps the number. (FernetMenta, ioBroker forum)
+  groups of an HmIP-DRG-DALI. The expert view keeps the number. (@FernetMenta, ioBroker forum)
 
 ## [4.0.3] — 2026-12-31
 
@@ -38,7 +43,7 @@ Versions before 3.0 are in the [releases](https://github.com/hobbyquaker/homemat
 - **openccu-lite: a room or function assigned to a device row goes to the device's channels**, as on a CCU, also to
   those without a name of their own. It used to reach the device alone, so Control showed an empty room. Taking the
   device out of a room takes out the device and all of its channels. The same goes for rooms and functions that are
-  kept in the profile. (FernetMenta, ioBroker forum)
+  kept in the profile. (@FernetMenta, ioBroker forum)
 - **Rooms and functions stored at a device by earlier versions keep working:** the device list shows them on the
   device's channels as well, and taking a single channel out leaves the other channels in the room. A device row lists
   its own rooms and those of its channels.

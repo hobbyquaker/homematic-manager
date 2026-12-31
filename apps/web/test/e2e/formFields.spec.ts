@@ -127,6 +127,30 @@ test('the whisper mode of an HmIP-eTRV-2 is in the simple view, in the words of 
     await expect(form.locator('[data-field="param:DECALCIFICATION_WEEKDAY"] option').first()).toHaveText('Sonntag');
 });
 
+test('the thermostat shows times and percentages, not the numbers it stores, and writes the exact value', async ({
+    page,
+}) => {
+    const sim = host.simulator as Simulator;
+    sim.putParamset('hmip', `${ETRV}:1`, 'MASTER', {VALVE_MAXIMUM_POSITION: 0.17});
+    const form = await openMaster(page, `${ETRV}:1`);
+    const select = (param: string) => form.locator(`[data-field="param:${param}"]`).getByRole('combobox');
+    await expect(select('DECALCIFICATION_WEEKDAY')).toHaveValue('6');
+    await expect(select('DECALCIFICATION_TIME').locator('option:checked')).toHaveText('11:00');
+    await expect(select('BOOST_TIME_PERIOD').locator('option:checked')).toHaveText('5 min');
+    await expect(select('VALVE_ERROR_RUN_POSITION').locator('option:checked')).toHaveText('15 %');
+    await expect(select('TEMPERATURE_OFFSET').locator('option:checked')).toHaveText('0.0 °C');
+    await expect(select('VALVE_MAXIMUM_POSITION').locator('option:checked')).toHaveText('17 %');
+
+    await select('VALVE_ERROR_RUN_POSITION').selectOption({label: '35 %'});
+    await select('DECALCIFICATION_TIME').selectOption({label: '09:00'});
+    await page.getByTestId('paramset-preview').click();
+    await page.getByTestId('write-confirm').click();
+    await expect(page.getByTestId('preview-results')).toContainText(`${ETRV}:1`);
+    const written = sim.getWriteLog().filter((entry) => entry.paramset === 'MASTER');
+    // 17 % is no choice of the WebUI's: it is shown, and stays
+    expect(written.at(-1)?.values).toEqual({VALVE_ERROR_RUN_POSITION: 0.35, DECALCIFICATION_TIME: 18});
+});
+
 test('the bit fields of an HmIP-FWI are checkboxes, and one box changes one bit', async ({page}) => {
     const form = await openMaster(page, `${FWI}:1`);
     await shot(page, 'fwi');

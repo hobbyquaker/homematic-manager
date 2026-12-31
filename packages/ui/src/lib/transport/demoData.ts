@@ -663,7 +663,7 @@ const HMIP_DEVICES: DeviceDescription[] = [
             FIRMWARE: '1.0.12',
             VERSION: 1,
             FLAGS: 1,
-            RX_MODE: 12,
+            RX_MODE: 3,
             INTERFACE: 'HmIP-RF',
         },
         {
@@ -688,6 +688,56 @@ const HMIP_DEVICES: DeviceDescription[] = [
             FLAGS: 1,
             VERSION: 1,
         },
+    ]),
+    // The ways a device is connected: two access points on the network (their channel 0 has an
+    // IP_ADDRESS), a gateway that is reached over IP (RX_MODE 14) and an actuator on the wired bus (12)
+    ...(
+        [
+            ['3014F711A0002B', 'HmIP-HAP', '2.4.12', 0, undefined],
+            ['3014F711A0003C', 'HmIPW-DRAP', '2.2.24', 0, undefined],
+            ['0031A0C9D1E2F3', 'HmIP-DRG-DALI', '1.4.8', 14, 'UNIVERSAL_LIGHT_RECEIVER'],
+            ['0026DD89E1F2A3', 'HmIPW-DRS8', '1.2.4', 12, 'SWITCH_VIRTUAL_RECEIVER'],
+        ] as const
+    ).flatMap(([serial, type, firmware, rxMode, channel]): DeviceDescription[] => [
+        {
+            ADDRESS: serial,
+            TYPE: type,
+            PARENT: '',
+            CHILDREN: channel === undefined ? [`${serial}:0`] : [`${serial}:0`, `${serial}:1`],
+            PARAMSETS: ['MASTER'],
+            FIRMWARE: firmware,
+            VERSION: 2,
+            FLAGS: 1,
+            RX_MODE: rxMode,
+            INTERFACE: 'HmIP-RF',
+        },
+        {
+            ADDRESS: `${serial}:0`,
+            TYPE: 'MAINTENANCE',
+            PARENT: serial,
+            PARENT_TYPE: type,
+            PARAMSETS: ['MASTER', 'VALUES'],
+            INDEX: 0,
+            DIRECTION: 0,
+            FLAGS: 3,
+            VERSION: 2,
+        },
+        ...(channel === undefined
+            ? []
+            : [
+                  {
+                      ADDRESS: `${serial}:1`,
+                      TYPE: channel,
+                      PARENT: serial,
+                      PARENT_TYPE: type,
+                      PARAMSETS: ['MASTER', 'VALUES'],
+                      INDEX: 1,
+                      DIRECTION: 2,
+                      LINK_TARGET_ROLES: 'SWITCH',
+                      FLAGS: 1,
+                      VERSION: 2,
+                  },
+              ]),
     ]),
 ];
 
@@ -728,6 +778,10 @@ export const DEMO_NAMES: NameMap = {
     '0001D3C9000002:1': 'Rauchmelder Kinderzimmer:1',
     '0001D3C9000003': 'Rauchmelder Keller',
     '0001D3C9000003:1': 'Rauchmelder Keller:1',
+    '3014F711A0002B': 'Access Point Dachboden',
+    '3014F711A0003C': 'Wired Access Point',
+    '0031A0C9D1E2F3': 'DALI Gateway',
+    '0026DD89E1F2A3': 'Schaltaktor Verteiler',
 };
 
 export const DEMO_LINKS: Readonly<Record<DemoInterfaceName, LinkRecord[]>> = {
@@ -1342,6 +1396,20 @@ export const DEMO_DESCRIPTIONS: Readonly<Record<string, ParamsetDescription>> = 
     // Task 97: the maintenance channel of the two router-capable devices
     '000A1B2C3D4E5F:0|MASTER': ROUTER_MASTER_DESCRIPTION,
     '0001D709A1B2C3:0|MASTER': ROUTER_MASTER_DESCRIPTION,
+    ...Object.fromEntries(
+        ['3014F711A0002B', '3014F711A0003C'].flatMap((serial): Array<[string, ParamsetDescription]> => [
+            [`${serial}:0|MASTER`, ROUTER_MASTER_DESCRIPTION],
+            [
+                `${serial}:0|VALUES`,
+                {
+                    UNREACH: {TYPE: 'BOOL', OPERATIONS: 5, FLAGS: 9, DEFAULT: false},
+                    CONFIG_PENDING: {TYPE: 'BOOL', OPERATIONS: 5, FLAGS: 9, DEFAULT: false},
+                    DUTY_CYCLE: {TYPE: 'BOOL', OPERATIONS: 5, FLAGS: 9, DEFAULT: false},
+                    IP_ADDRESS: {TYPE: 'STRING', OPERATIONS: 5, FLAGS: 1, DEFAULT: ''},
+                },
+            ],
+        ]),
+    ),
     // Task 58: the HmIP-SWSD smoke channel, by address (see DEMO_PARAMSET_VALUES)
     '0001D3C9000001:1|MASTER': SWSD_MASTER_DESCRIPTION,
     '0001D3C9000002:1|MASTER': SWSD_MASTER_DESCRIPTION,
@@ -1383,6 +1451,18 @@ export const DEMO_PARAMSET_VALUES: Readonly<Record<string, Paramset>> = {
     '0001D709A1B2C3:0|MASTER': {ROUTER_MODULE_ENABLED: false, ENABLE_ROUTING: true},
     // Task 98: what the BSM reports as its routes
     '000A1B2C3D4E5F|ROUTING_TABLE': BSM_ROUTING_TABLE,
+    // the access points: they route, and their address says they are on the network
+    ...Object.fromEntries(
+        (
+            [
+                ['3014F711A0002B', '192.0.2.21'],
+                ['3014F711A0003C', '192.0.2.22'],
+            ] as const
+        ).flatMap(([serial, address]): Array<[string, Paramset]> => [
+            [`${serial}:0|MASTER`, {ROUTER_MODULE_ENABLED: true, ENABLE_ROUTING: true}],
+            [`${serial}:0|VALUES`, {UNREACH: false, CONFIG_PENDING: false, DUTY_CYCLE: false, IP_ADDRESS: address}],
+        ]),
+    ),
     // Task 58: the HmIP-SWSD smoke channels - by address, because the BidCos detectors' channel is
     // a SMOKE_DETECTOR too and has no GROUP_n
     '0001D3C9000001:1|MASTER': {...SWSD_MASTER, GROUP_1: true},

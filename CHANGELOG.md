@@ -8,6 +8,14 @@ Versions before 3.0 are in the [releases](https://github.com/hobbyquaker/homemat
 
 ## [Unreleased]
 
+### Added
+
+- **The routing graph and its table tell radio, IP and wired links apart.** An access point on the network
+  (HmIP-HAP, HmIPW-DRAP) and a gateway such as the HmIP-DRG-DALI have an IP link to the system, drawn as a double line;
+  the wired devices behind an HmIPW-DRAP have a thick one; what a device does by radio stays a thin line. The table has a
+  column "Connection", as has the list of the routers. The links by IP and wire are there before any routing table is
+  read. A connection the system says nothing about is shown as unknown.
+
 ### Fixed
 
 - **Radio > Routers: "Read routing tables" can be used.** The button in the graph and the one of each router in the list

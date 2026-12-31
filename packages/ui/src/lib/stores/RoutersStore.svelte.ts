@@ -1,8 +1,8 @@
 import type {DeviceDescription, ParamsetDescription, Transport} from '@homematic-manager/core';
 import {paramsetIdentity} from '@homematic-manager/core';
 
+import {connectionByAddress, connectionByMode, hasAddressParameter, type Connection} from '../util/connection.js';
 import {
-    hasNetworkPort,
     isRouterCapable,
     maintenanceAddress,
     ROUTER_PARAMETER,
@@ -61,7 +61,7 @@ const NOT_CAPABLE: Entry = {capable: false, enabled: undefined, network: undefin
  * router module - asked once per paramset identity (type, firmware, version), so a hundred
  * devices of five kinds are five requests - and the MASTER **values** of the capable ones say
  * whether the module is switched on. The VALUES description of a capable kind tells an access point
- * on the network from a radio router ({@link hasNetworkPort}). All of them are read once per device and session ({@link ensure},
+ * on the network from a radio router ({@link hasAddressParameter}). All of them are read once per device and session ({@link ensure},
  * what the device table's marker needs), and again only when the user asks ({@link load}, the
  * Routers view's Refresh). Never on a timer.
  *
@@ -81,6 +81,11 @@ export class RoutersStore {
     tables = $state<Record<string, InterfaceTables>>({});
     /** Task 98: the read in progress, per interface: how many routers of how many, and which are left. */
     tableProgress = $state<Record<string, {done: number; total: number; waiting: readonly string[]} | undefined>>({});
+
+    /** Interface -> device address -> how it is connected; see {@link ensureConnections}. */
+    connections = $state<Record<string, Record<string, Connection>>>({});
+    /** Interface -> the devices with an `IP_ADDRESS`: the access points. */
+    accessPoints = $state<Record<string, readonly string[]>>({});
 
     readonly #transport: Transport;
     readonly #notices: NoticesStore;
@@ -231,9 +236,8 @@ export class RoutersStore {
         device: DeviceDescription,
         channel: DeviceDescription,
     ): Promise<boolean | undefined> {
-        return this.#kind(interfaceName, device, channel, 'VALUES', (description) =>
-            hasNetworkPort(device, description),
-        );
+        const addressed = await this.#kind(interfaceName, device, channel, 'VALUES', hasAddressParameter);
+        return addressed === undefined ? undefined : addressed || connectionByMode(device) === 'ip';
     }
 
     /**
@@ -267,6 +271,45 @@ export class RoutersStore {
             // nobody asked for this description: no notice, and the device is asked again next time
             return undefined;
         }
+    }
+
+    /**
+     * How every device of the interface is connected: by radio, by IP or by wire. Most say so in the
+     * device list; one request per kind of device finds those with an `IP_ADDRESS`, whose value is
+     * then read - all of it answered without a frame on air. Asked for by the Routers view, which
+     * shows it; the device table does not need it.
+     */
+    async ensureConnections(interfaceName: string): Promise<void> {
+        const index = this.#devices.index(interfaceName);
+        if (!index) {
+            return;
+        }
+        const found: Record<string, Connection> = {};
+        const accessPoints: string[] = [];
+        for (const device of index.devices()) {
+            const channel = index.get(maintenanceAddress(device.ADDRESS));
+            const addressed = channel
+                ? await this.#kind(interfaceName, device, channel, 'VALUES', hasAddressParameter)
+                : false;
+            if (addressed === undefined) {
+                found[device.ADDRESS] = 'unknown';
+                continue;
+            }
+            if (!addressed || !channel) {
+                found[device.ADDRESS] = connectionByMode(device);
+                continue;
+            }
+            accessPoints.push(device.ADDRESS);
+            try {
+                found[device.ADDRESS] = connectionByAddress(
+                    await this.#transport.request('paramset.get', interfaceName, channel.ADDRESS, 'VALUES'),
+                );
+            } catch {
+                found[device.ADDRESS] = 'unknown';
+            }
+        }
+        this.accessPoints = {...this.accessPoints, [interfaceName]: accessPoints};
+        this.connections = {...this.connections, [interfaceName]: found};
     }
 
     #set(interfaceName: string, address: string, entry: Entry): void {

@@ -1,4 +1,4 @@
-import type {DeviceDescription, Paramset, ParamsetDescription} from '@homematic-manager/core';
+import type {Paramset, ParamsetDescription} from '@homematic-manager/core';
 
 /**
  * Task 97: HmIP routers. A device with a router module has `ROUTER_MODULE_ENABLED` ("Device serves
@@ -36,29 +36,6 @@ export function routingEnabled(values: Paramset | undefined): boolean | undefine
 /** The maintenance channel of a device, whose MASTER carries the router switch. */
 export function maintenanceAddress(deviceAddress: string): string {
     return `${deviceAddress}:0`;
-}
-
-/**
- * Channel 0's VALUES parameter of a device with a network connection of its own, an access point for
- * example. The interface process answers it from its cache.
- */
-export const IP_ADDRESS_PARAMETER = 'IP_ADDRESS';
-
-/** `RX_MODE` of a device the interface process reaches over the network. */
-export const RX_MODE_IP = 14;
-
-/**
- * Is this a device with a network connection? Its description says so, or its maintenance channel
- * has an `IP_ADDRESS` - whatever the address is, and also while it has none.
- */
-export function hasNetworkPort(
-    device: Pick<DeviceDescription, 'RX_MODE'>,
-    maintenanceValues: ParamsetDescription | undefined,
-): boolean {
-    return (
-        device.RX_MODE === RX_MODE_IP ||
-        (maintenanceValues !== undefined && Object.hasOwn(maintenanceValues, IP_ADDRESS_PARAMETER))
-    );
 }
 
 /**

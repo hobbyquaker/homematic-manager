@@ -263,3 +263,90 @@ test('without a router that routes the button is grey and the reason stands besi
     expect((reason?.x ?? 0) + (reason?.width ?? 999)).toBeLessThanOrEqual(390);
     await page.screenshot({path: testInfo.outputPath('routing-reason-dark-phone.png')});
 });
+
+/** The kinds of connection, as a system reports them: two access points, a gateway, a wired actuator. */
+const HAP = '3014F711A00B01';
+const DRAP = '3014F711A00B02';
+const DALI = '0031A0C9D1E201';
+const DRS8 = '0026DD89E1F201';
+
+function connectionFixture(): Record<string, unknown> {
+    const fixture = structuredClone(ROUTER_FIXTURE) as {
+        devices: {hmip: {devices: unknown[]}};
+        paramsetDescriptions: Record<string, unknown>;
+        rega: {channels: unknown[]};
+    };
+    fixture.devices.hmip.devices.push(
+        ...device(HAP, 'HmIP-HAP', '2.4.12', 0, 'SWITCH_VIRTUAL_RECEIVER', 0xaf_00_01),
+        ...device(DRAP, 'HmIPW-DRAP', '2.2.24', 0, 'SWITCH_VIRTUAL_RECEIVER', 0xae_00_01),
+        ...device(DALI, 'HmIP-DRG-DALI', '1.4.8', 14, 'UNIVERSAL_LIGHT_RECEIVER', 0x51_00_01),
+        ...device(DRS8, 'HmIPW-DRS8', '1.2.4', 12, 'SWITCH_VIRTUAL_RECEIVER', 0x52_00_01),
+    );
+    const add = (type: string, channel: string, master: unknown, values: unknown): void => {
+        fixture.paramsetDescriptions[`HmIP-RF/${type}/1//MASTER`] = {};
+        fixture.paramsetDescriptions[`HmIP-RF/${type}/1/MAINTENANCE/MASTER`] = master;
+        fixture.paramsetDescriptions[`HmIP-RF/${type}/1/MAINTENANCE/VALUES`] = values;
+        fixture.paramsetDescriptions[`HmIP-RF/${type}/1/${channel}/MASTER`] = {};
+        fixture.paramsetDescriptions[`HmIP-RF/${type}/1/${channel}/VALUES`] = {STATE: {...BOOL, OPERATIONS: 7}};
+    };
+    const router = {ROUTER_MODULE_ENABLED: {...BOOL, DEFAULT: true}, ENABLE_ROUTING: {...BOOL, DEFAULT: true}};
+    const unreach = {UNREACH: {...BOOL, OPERATIONS: 5, FLAGS: 9}};
+    const address = (value: string): unknown => ({
+        ...unreach,
+        IP_ADDRESS: {TYPE: 'STRING', OPERATIONS: 5, FLAGS: 1, DEFAULT: value},
+    });
+    add('HmIP-HAP/2.4.12', 'SWITCH_VIRTUAL_RECEIVER', router, address('192.0.2.21'));
+    add('HmIPW-DRAP/2.2.24', 'SWITCH_VIRTUAL_RECEIVER', router, address('192.0.2.22'));
+    add('HmIP-DRG-DALI/1.4.8', 'UNIVERSAL_LIGHT_RECEIVER', {}, unreach);
+    add('HmIPW-DRS8/1.2.4', 'SWITCH_VIRTUAL_RECEIVER', {}, unreach);
+    fixture.rega.channels.push(
+        {id: 6030, address: HAP, name: 'Access Point Dachboden'},
+        {id: 6040, address: DRAP, name: 'Wired Access Point'},
+        {id: 6050, address: DALI, name: 'DALI Gateway'},
+        {id: 6060, address: DRS8, name: 'Schaltaktor Verteiler'},
+    );
+    return fixture as unknown as Record<string, unknown>;
+}
+
+test('the graph and the table tell radio, IP and wired links apart', async ({page}, testInfo) => {
+    await host.close();
+    host = await startForTest({
+        simulator: true,
+        simulatorOptions: connectionFixture(),
+        connection: {rega: true, language: 'en'},
+    });
+    await page.goto(`${host.url}#/HmIP-RF/rssi`);
+    await page.getByTestId('radio-view-routers').click();
+    const table = page.getByTestId('routers-table');
+    // the access points are listed as routers, and their tables are not to be had
+    await expect(page.getByTestId(`routing-table-${HAP}`)).toHaveAttribute(
+        'title',
+        'An access point on the network: its routing table cannot be read',
+    );
+    await expect(table.locator(`[data-row-id="${HAP}"]`).getByText('IP', {exact: true})).toBeVisible();
+    await expect(table.locator(`[data-row-id="${BSM}"]`).getByText('Radio', {exact: true})).toBeVisible();
+    // a gateway routes for nobody
+    await expect(table.locator(`[data-row-id="${DALI}"]`)).toHaveCount(0);
+    await page.screenshot({path: testInfo.outputPath('connections-list-light.png')});
+
+    await page.getByTestId('routers-mode-graph').click();
+    const kindOf = (kind: string) => page.locator(`line.hmm-network-link-${kind}`);
+    await expect(kindOf('ip')).toHaveCount(3);
+    await expect(kindOf('wired')).toHaveCount(1);
+    await expect(kindOf('radio')).toHaveCount(3);
+    await expect(kindOf('unknown')).toHaveCount(0);
+    await expect(page.getByTestId(`edge-${DRAP}-${DRS8}`)).toHaveClass(/hmm-network-link-wired/);
+    const routes = page.getByTestId('routing-routes');
+    await expect(routes.locator('tr', {hasText: 'DALI Gateway'})).toContainText('IP');
+    await expect(routes.locator('tr', {hasText: 'Schaltaktor Verteiler'})).toContainText('Wired');
+    await page.screenshot({path: testInfo.outputPath('connections-light.png')});
+    await page.emulateMedia({colorScheme: 'dark'});
+    await page.screenshot({path: testInfo.outputPath('connections-dark.png')});
+    await page.setViewportSize({width: 390, height: 1100});
+    // legend and graph fit the screen
+    for (const part of ['routing-graph', 'routing-legend']) {
+        const box = await page.getByTestId(part).boundingBox();
+        expect((box?.x ?? 0) + (box?.width ?? 999)).toBeLessThanOrEqual(390);
+    }
+    await page.screenshot({path: testInfo.outputPath('connections-dark-phone.png')});
+});

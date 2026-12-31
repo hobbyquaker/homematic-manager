@@ -1,14 +1,7 @@
 import {describe, expect, it} from 'vitest';
 
 import {MockTransport} from '../transport/MockTransport.js';
-import {
-    hasNetworkPort,
-    isRouterCapable,
-    maintenanceAddress,
-    routerCount,
-    routingEnabled,
-    tableAccess,
-} from '../util/routers.js';
+import {isRouterCapable, maintenanceAddress, routerCount, routingEnabled, tableAccess} from '../util/routers.js';
 
 import {DevicesStore} from './DevicesStore.svelte.js';
 import {NoticesStore} from './NoticesStore.svelte.js';
@@ -16,6 +9,9 @@ import {RoutersStore} from './RoutersStore.svelte.js';
 
 const BSM = '000A1B2C3D4E5F';
 const PSM = '0001D709A1B2C3';
+/** The demo's access points on the network: they route, and are never asked for a table. */
+const HAP = '3014F711A0002B';
+const DRAP = '3014F711A0003C';
 
 describe('the router helpers (task 97)', () => {
     it('takes ROUTER_MODULE_ENABLED for the capability, never ENABLE_ROUTING', () => {
@@ -47,14 +43,6 @@ describe('the router helpers (task 97)', () => {
         expect(tableAccess({enabled: undefined, network: false})).toBe('unknown');
         expect(tableAccess({enabled: true, network: undefined})).toBe('unknown');
         expect(maintenanceAddress('A')).toBe('A:0');
-    });
-
-    it('knows a device on the network by its IP address parameter or its receive mode', () => {
-        const parameter = {TYPE: 'STRING', OPERATIONS: 5, FLAGS: 1} as const;
-        expect(hasNetworkPort({RX_MODE: 0}, {IP_ADDRESS: parameter})).toBe(true);
-        expect(hasNetworkPort({RX_MODE: 14}, {UNREACH: parameter})).toBe(true);
-        expect(hasNetworkPort({RX_MODE: 0}, {UNREACH: parameter})).toBe(false);
-        expect(hasNetworkPort({}, undefined)).toBe(false);
     });
 
     it('counts the routers that route among the capable ones', () => {
@@ -92,13 +80,15 @@ describe('the routers store (task 97)', () => {
         expect(routers.routers('HmIP-RF')).toEqual([
             {address: PSM, enabled: false, network: false},
             {address: BSM, enabled: true, network: false},
+            {address: HAP, enabled: true, network: true},
+            {address: DRAP, enabled: true, network: true},
         ]);
         expect(routers.isRouting('HmIP-RF', BSM)).toBe(true);
         expect(routers.isRouting('HmIP-RF', PSM)).toBe(false);
         expect(routers.isRouting('HmIP-RF', '0001D8A9B7C6D5')).toBe(false);
         expect(routers.hasRead('HmIP-RF')).toBe(true);
-        // the values: channel 0 of the two capable devices, nothing else
-        expect(masterReads(transport).sort()).toEqual([`${PSM}:0`, `${BSM}:0`]);
+        // the values: channel 0 of the capable devices, nothing else
+        expect(masterReads(transport).sort()).toEqual([`${PSM}:0`, `${BSM}:0`, `${HAP}:0`, `${DRAP}:0`]);
         // the three smoke detectors are one kind: one description for them, not three
         const described = transport.calls
             .filter((call) => call.method === 'paramset.description')
@@ -117,7 +107,7 @@ describe('the routers store (task 97)', () => {
         expect(transport.calls).toHaveLength(0);
 
         await routers.load('HmIP-RF');
-        expect(masterReads(transport).sort()).toEqual([`${PSM}:0`, `${BSM}:0`]);
+        expect(masterReads(transport).sort()).toEqual([`${PSM}:0`, `${BSM}:0`, `${HAP}:0`, `${DRAP}:0`]);
         // the kinds are known: no description is asked for again
         expect(transport.countOf('paramset.description')).toBe(0);
     });
@@ -126,7 +116,7 @@ describe('the routers store (task 97)', () => {
         const {transport, devices, routers} = setup();
         await devices.load('HmIP-RF');
         await Promise.all([routers.ensure('HmIP-RF'), routers.ensure('HmIP-RF')]);
-        expect(masterReads(transport)).toHaveLength(2);
+        expect(masterReads(transport)).toHaveLength(4);
     });
 
     it('does nothing for an interface whose devices are not loaded', async () => {
@@ -145,6 +135,8 @@ describe('the routers store (task 97)', () => {
         expect(routers.routers('HmIP-RF')).toEqual([
             {address: PSM, enabled: undefined, network: false},
             {address: BSM, enabled: undefined, network: false},
+            {address: HAP, enabled: undefined, network: true},
+            {address: DRAP, enabled: undefined, network: true},
         ]);
         expect(notices.items).toHaveLength(1);
         expect(notices.items[0]?.message).toContain('ROUTER_MODULE_ENABLED');
@@ -363,5 +355,47 @@ describe('the routing tables (task 98)', () => {
         expect(routers.isReadingTable('HmIP-RF', PSM)).toBe(false);
         expect(tableReads(transport)).toEqual([PSM]);
         expect(Object.keys(routers.tablesOf('HmIP-RF')?.tables ?? {}).sort()).toEqual([PSM, BSM].sort());
+    });
+});
+
+describe('how the devices are connected', () => {
+    const DALI = '0031A0C9D1E2F3';
+    const DRS8 = '0026DD89E1F2A3';
+
+    it('tells IP, wire and radio apart from the device list and the addresses of the access points', async () => {
+        const {transport, devices, routers} = setup();
+        await devices.load('HmIP-RF');
+        await routers.ensureConnections('HmIP-RF');
+        const found = routers.connections['HmIP-RF'];
+        expect(found?.[HAP]).toBe('ip');
+        expect(found?.[DRAP]).toBe('ip');
+        expect(found?.[DALI]).toBe('ip');
+        expect(found?.[DRS8]).toBe('wired');
+        expect(found?.[BSM]).toBe('radio');
+        // a gateway is no access point: it has no IP_ADDRESS
+        expect(routers.accessPoints['HmIP-RF']).toEqual([HAP, DRAP]);
+        // the values of the access points and of nobody else, and nothing over the air
+        const reads = transport.calls.filter((call) => call.method === 'paramset.get').map((call) => call.params);
+        expect(reads).toEqual([
+            ['HmIP-RF', `${HAP}:0`, 'VALUES'],
+            ['HmIP-RF', `${DRAP}:0`, 'VALUES'],
+        ]);
+    });
+
+    it('says unknown where the interface does not answer, instead of guessing radio', async () => {
+        const {transport, devices, routers} = setup();
+        await devices.load('HmIP-RF');
+        transport.fail('paramset.get', 'timeout');
+        await routers.ensureConnections('HmIP-RF');
+        expect(routers.connections['HmIP-RF']?.[HAP]).toBe('unknown');
+        expect(routers.connections['HmIP-RF']?.[BSM]).toBe('radio');
+
+        const other = setup();
+        await other.devices.load('HmIP-RF');
+        other.transport.fail('paramset.description', 'timeout');
+        await other.routers.ensureConnections('HmIP-RF');
+        expect(new Set(Object.values(other.routers.connections['HmIP-RF'] ?? {}))).toEqual(new Set(['unknown']));
+        await other.routers.ensureConnections('BidCos-RF');
+        expect(other.routers.connections['BidCos-RF']).toBeUndefined();
     });
 });

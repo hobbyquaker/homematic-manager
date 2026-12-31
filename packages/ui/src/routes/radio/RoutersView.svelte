@@ -9,6 +9,7 @@
     import ToolbarButton from 'occulite-ui/components/ToolbarButton';
     import type {DataTableColumn} from 'occulite-ui/table';
     import {getStores} from '../../lib/stores/context.js';
+    import type {Connection} from '../../lib/util/connection.js';
     import {routerCount, tableAccess, type RouterState, type TableAccess} from '../../lib/util/routers.js';
     import {deviceNames} from '../../lib/util/taxonomy.js';
 
@@ -41,9 +42,15 @@
     $effect(() => {
         const name = interfaceName;
         if (name !== '' && indexed) {
-            untrack(() => void stores.routers.load(name));
+            untrack(() => void refresh(name));
         }
     });
+
+    /** One after the other: a large system must not see two rounds of requests at once. */
+    async function refresh(name: string): Promise<void> {
+        await stores.routers.load(name);
+        await stores.routers.ensureConnections(name);
+    }
 
     const states = $derived(stores.routers.routers(interfaceName));
     const count = $derived(routerCount(states));
@@ -89,6 +96,21 @@
         }
     }
 
+    function connectionText(connection: Connection | undefined): string {
+        switch (connection) {
+            case 'ip':
+                return 'IP';
+            case 'radio':
+                return t('Radio');
+            case 'wired':
+                return t('Wired');
+            case 'unknown':
+                return t('unknown');
+            case undefined:
+                return '';
+        }
+    }
+
     function stateText(enabled: boolean | undefined): string {
         return enabled === undefined ? t('unknown') : enabled ? t('on') : t('off');
     }
@@ -113,6 +135,12 @@
             keepMinWidth: true,
             filterable: false,
             value: (device) => stateText(enabledOf[device.ADDRESS]),
+        },
+        {
+            key: 'connection',
+            label: t('Connection'),
+            width: 100,
+            value: (device) => connectionText(stores.routers.connections[interfaceName]?.[device.ADDRESS]),
         },
         {
             key: 'rx',
@@ -186,7 +214,7 @@
             {busy}
             testId="routers-refresh"
             onclick={() => {
-                void stores.routers.load(interfaceName);
+                void refresh(interfaceName);
                 void stores.radio.load(interfaceName);
             }}
         />

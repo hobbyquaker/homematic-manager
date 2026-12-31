@@ -1436,9 +1436,9 @@ export const UI_MESSAGES: MessageCatalogue = {
     },
     'Reading {done} of {total}…': {de: 'Lese {done} von {total}…', en: 'Reading {done} of {total}…'},
     'Last read {time}': {de: 'Zuletzt gelesen {time}', en: 'Last read {time}'},
-    'Not read yet: the graph shows every device directly at the access point.': {
-        de: 'Noch nicht gelesen: der Graph zeigt jedes Gerät direkt am Access Point.',
-        en: 'Not read yet: the graph shows every device directly at the access point.',
+    'Not read yet: the graph shows every radio device directly at the access point.': {
+        de: 'Noch nicht gelesen: der Graph zeigt jedes Funkgerät direkt am Access Point.',
+        en: 'Not read yet: the graph shows every radio device directly at the access point.',
     },
     'Each router is asked once per read, over the air, with a pause between them; the result is kept until the next read. Entries of battery devices are what the router last heard and may be stale.':
         {
@@ -1446,7 +1446,14 @@ export const UI_MESSAGES: MessageCatalogue = {
             en: 'Each router is asked once per read, over the air, with a pause between them; the result is kept until the next read. Entries of battery devices are what the router last heard and may be stale.',
         },
     'Not answered': {de: 'Nicht geantwortet', en: 'Not answered'},
-    'Route from a table': {de: 'Route aus einer Tabelle', en: 'Route from a table'},
+    Radio: {de: 'Funk', en: 'Radio'},
+    Wired: {de: 'Kabel', en: 'Wired'},
+    'IP: LAN or WLAN': {de: 'IP: LAN oder WLAN', en: 'IP: LAN or WLAN'},
+    '?: the system does not say how the device is connected': {
+        de: '?: das System sagt nicht, wie das Gerät verbunden ist',
+        en: '?: the system does not say how the device is connected',
+    },
+    assumed: {de: 'angenommen', en: 'assumed'},
     'Assumed: no table lists it': {de: 'Angenommen: keine Tabelle nennt sie', en: 'Assumed: no table lists it'},
     'No routes read yet': {de: 'Noch keine Routen gelesen', en: 'No routes read yet'},
     'The router did not answer: {error}': {

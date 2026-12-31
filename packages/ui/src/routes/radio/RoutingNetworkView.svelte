@@ -3,6 +3,7 @@
     import {untrack} from 'svelte';
 
     import {getStores} from '../../lib/stores/context.js';
+    import type {Connection} from '../../lib/util/connection.js';
     import {formatDateTime} from '../../lib/util/format.js';
     import {
         layoutNetwork,
@@ -35,7 +36,9 @@
     $effect(() => {
         const name = interfaceName;
         if (name !== '' && indexed) {
-            untrack(() => void stores.routers.ensure(name));
+            untrack(() => {
+                void stores.routers.ensure(name).then(() => stores.routers.ensureConnections(name));
+            });
         }
     });
 
@@ -45,7 +48,11 @@
     const isOwnPart = (device: DeviceDescription): boolean =>
         device.TYPE === 'HmIP-RCV-50' ||
         (central?.RF_ADDRESS !== undefined && device.RF_ADDRESS === central.RF_ADDRESS);
-    const isAccessPoint = (device: DeviceDescription): boolean => /^HmIPW?-(HAP|DRAP)/i.test(device.TYPE);
+    const connections = $derived(stores.routers.connections[interfaceName]);
+    const addressed = $derived(stores.routers.accessPoints[interfaceName] ?? []);
+    /** By its IP address; by the name of the two well-known ones while that has not been read. */
+    const isAccessPoint = (device: DeviceDescription): boolean =>
+        addressed.includes(device.ADDRESS) || /^HmIPW?-(HAP|DRAP)/i.test(device.TYPE);
 
     const gateway = $derived.by(() => {
         const gateways = stores.radio.gateways(interfaceName);
@@ -92,13 +99,19 @@
         const tables = Object.entries(stored?.tables ?? {}).flatMap(([router, table]) =>
             table.entries ? [{router, entries: table.entries}] : [],
         );
+        const accessPoints = devices.filter((device) => isAccessPoint(device));
+        // the bus of the wired devices ends at an access point of the HmIPW line; with several of
+        // them nothing says which one a device hangs on
+        const wired = accessPoints.filter((device) => /^HmIPW-/i.test(device.TYPE));
         return routingNetwork({
             accessPoint,
             tables,
             devices: devices.filter((device) => !isOwnPart(device)).map((device) => device.ADDRESS),
-            accessPoints: devices.filter((device) => isAccessPoint(device)).map((device) => device.ADDRESS),
+            accessPoints: accessPoints.map((device) => device.ADDRESS),
             routers,
             resolve,
+            connections: connections ?? {},
+            wiredAccessPoint: wired.length === 1 ? wired[0]?.ADDRESS : undefined,
         });
     });
     const positions = $derived(layoutNetwork(network, SIZE));
@@ -116,16 +129,38 @@
         return text.length > 18 ? `${text.slice(0, 17)}…` : text;
     }
 
-    /** Short, so it fits between two nodes: the link's RSSI, and the hops only where there are more than one. */
+    function connectionText(connection: Connection): string {
+        switch (connection) {
+            case 'ip':
+                return 'IP';
+            case 'radio':
+                return t('Radio');
+            case 'wired':
+                return t('Wired');
+            case 'unknown':
+                return t('unknown');
+        }
+    }
+
+    /**
+     * Short, so it fits between two nodes: how the link goes where it is not by radio, its RSSI, and
+     * the hops only where there are more than one.
+     */
     function edgeText(edge: NetworkEdge): string {
         const parts: string[] = [];
+        if (edge.connection === 'unknown') {
+            // nothing is unknown before it was looked up
+            parts.push(connections === undefined ? '' : '?');
+        } else if (edge.connection !== 'radio') {
+            parts.push(connectionText(edge.connection));
+        }
         if (edge.distance !== undefined && edge.distance > 1) {
             parts.push(`${String(edge.distance)} ${t('hops', {}, edge.distance)}`);
         }
         if (edge.rssi !== undefined) {
             parts.push(`${String(edge.rssi)} dBm`);
         }
-        return parts.join(', ');
+        return parts.filter((part) => part !== '').join(', ');
     }
 
     function kindText(node: NetworkNode): string {
@@ -146,7 +181,11 @@
         [...network.routes].sort((a, b) => {
             const fa = focused !== '' && (a.destination === focused || a.router === focused) ? 0 : 1;
             const fb = focused !== '' && (b.destination === focused || b.router === focused) ? 0 : 1;
-            return fa - fb || label(a.destination).localeCompare(label(b.destination)) || a.distance - b.distance;
+            return (
+                fa - fb ||
+                label(a.destination).localeCompare(label(b.destination)) ||
+                (a.distance ?? 0) - (b.distance ?? 0)
+            );
         }),
     );
     const failures = $derived(Object.entries(stored?.tables ?? {}).filter(([, table]) => table.error !== undefined));
@@ -176,7 +215,7 @@
             {:else if stored !== undefined}
                 {t('Last read {time}', {time: formatDateTime(stored.readAt, stores.i18n.language)})}
             {:else}
-                {t('Not read yet: the graph shows every device directly at the access point.')}
+                {t('Not read yet: the graph shows every radio device directly at the access point.')}
             {/if}
         </span>
     </div>
@@ -203,20 +242,31 @@
                 {#each network.edges as edge (`${edge.from}|${edge.to}`)}
                     {@const a = at(edge.from)}
                     {@const b = at(edge.to)}
+                    {#if edge.connection === 'ip'}
+                        <!-- a double line: the wide one here, its middle in the page's colour below -->
+                        <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} class="hmm-network-ip-outer" />
+                    {/if}
                     <line
                         x1={a.x}
                         y1={a.y}
                         x2={b.x}
                         y2={b.y}
-                        class="hmm-network-edge"
+                        class="hmm-network-edge hmm-network-link-{edge.connection}"
                         class:hmm-network-assumed={edge.assumed}
                         class:hmm-network-static={edge.isStatic}
                         class:hmm-network-focus={focused !== '' && (edge.from === focused || edge.to === focused)}
                         data-testid={`edge-${edge.from}-${edge.to}`}
-                    />
-                    {#if !edge.assumed && edgeText(edge) !== ''}
-                        <text x={(a.x + b.x) / 2} y={(a.y + b.y) / 2 - 4} class="hmm-network-edge-text"
-                            >{edgeText(edge)}</text
+                    >
+                        <title
+                            >{`${label(edge.from)} – ${label(edge.to)}: ${connectionText(edge.connection)}${edge.assumed ? ` (${t('assumed')})` : ''}`}</title
+                        >
+                    </line>
+                    {#if edgeText(edge) !== ''}
+                        {@const along = edge.connection === 'ip' || edge.connection === 'wired' ? 0.4 : 0.5}
+                        <text
+                            x={a.x + (b.x - a.x) * along}
+                            y={a.y + (b.y - a.y) * along - 4}
+                            class="hmm-network-edge-text">{edgeText(edge)}</text
                         >
                     {/if}
                 {/each}
@@ -261,7 +311,14 @@
                 <span><span class="hmm-legend-dot hmm-legend-ap"></span>{t('Access point')}</span>
                 <span><span class="hmm-legend-dot hmm-legend-router"></span>{t('Router')}</span>
                 <span><span class="hmm-legend-dot hmm-legend-device"></span>{t('Device')}</span>
-                <span><span class="hmm-legend-line"></span>{t('Route from a table')}</span>
+                <span><span class="hmm-legend-line"></span>{t('Radio')}</span>
+                <span><span class="hmm-legend-line hmm-legend-ip"></span>{t('IP: LAN or WLAN')}</span>
+                <span><span class="hmm-legend-line hmm-legend-wired"></span>{t('Wired')}</span>
+                <span
+                    ><span class="hmm-legend-line hmm-legend-unknown"></span>{t(
+                        '?: the system does not say how the device is connected',
+                    )}</span
+                >
                 <span><span class="hmm-legend-line hmm-legend-assumed"></span>{t('Assumed: no table lists it')}</span>
             </figcaption>
         </figure>
@@ -273,6 +330,7 @@
                     <tr>
                         <th scope="col">{t('Destination')}</th>
                         <th scope="col">{t('Router')}</th>
+                        <th scope="col">{t('Connection')}</th>
                         <th scope="col">{t('Next hop')}</th>
                         <th scope="col">{t('Hops')}</th>
                         <th scope="col">RSSI</th>
@@ -287,15 +345,16 @@
                         >
                             <td title={route.destination}>{label(route.destination)}</td>
                             <td title={route.router}>{label(route.router)}</td>
+                            <td>{connectionText(route.connection)}</td>
                             <td title={route.nextHop}>{route.neighbour ? '—' : label(route.nextHop)}</td>
-                            <td class="hmm-network-num">{route.distance}</td>
+                            <td class="hmm-network-num">{route.distance ?? ''}</td>
                             <td class="hmm-network-num"
                                 >{route.rssi === undefined ? '' : `${String(route.rssi)} dBm`}</td
                             >
                         </tr>
                     {:else}
                         <tr>
-                            <td colspan="5" class="hmm-network-empty">{t('No routes read yet')}</td>
+                            <td colspan="6" class="hmm-network-empty">{t('No routes read yet')}</td>
                         </tr>
                     {/each}
                 </tbody>
@@ -385,6 +444,27 @@
 
     .hmm-network-static {
         stroke-dasharray: 6 3;
+    }
+
+    /* the kinds of link differ in the shape of the line, not in its colour alone: radio is thin,
+       IP double, the wired bus thick; what is assumed stays dotted */
+    .hmm-network-ip-outer {
+        stroke: var(--hmm-accent);
+        stroke-width: 6;
+    }
+
+    .hmm-network-link-ip {
+        stroke: var(--hmm-bg);
+        stroke-width: 2.5;
+    }
+
+    .hmm-network-link-wired {
+        stroke: var(--hmm-fg);
+        stroke-width: 4;
+    }
+
+    .hmm-network-link-unknown {
+        stroke-dasharray: 1 6;
     }
 
     .hmm-network-edge.hmm-network-focus {
@@ -489,6 +569,21 @@
         display: inline-block;
         width: 22px;
         border-top: 1.5px solid var(--hmm-fg-muted);
+    }
+
+    .hmm-legend-ip {
+        box-sizing: border-box;
+        height: 6px;
+        border-top: 2px solid var(--hmm-accent);
+        border-bottom: 2px solid var(--hmm-accent);
+    }
+
+    .hmm-legend-wired {
+        border-top: 4px solid var(--hmm-fg);
+    }
+
+    .hmm-legend-unknown {
+        border-top: 1.5px dotted var(--hmm-fg-muted);
     }
 
     .hmm-legend-assumed {

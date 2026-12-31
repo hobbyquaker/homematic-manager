@@ -105,6 +105,58 @@ describe('the merged routing network (task 98)', () => {
         expect(network.nodes.find((node) => node.id === 'R3')?.kind).toBe('router');
     });
 
+    it('gives every link its kind, and takes what is on the network or the bus for known', () => {
+        const network = routingNetwork({
+            accessPoint: 'AP',
+            tables: [{router: 'R1', entries: [entry('AP', 'AP', 1), entry('HAP', 'HAP', 1)]}],
+            devices: ['R1', 'D1', 'D2', 'HAP', 'DRAP', 'DALI', 'W1'],
+            accessPoints: ['HAP', 'DRAP'],
+            wiredAccessPoint: 'DRAP',
+            connections: {R1: 'radio', D1: 'radio', HAP: 'ip', DRAP: 'ip', DALI: 'ip', W1: 'wired'},
+        });
+        const kinds = Object.fromEntries(
+            network.edges.map((edge) => [`${edge.from}-${edge.to}${edge.assumed ? '?' : ''}`, edge.connection]),
+        );
+        expect(kinds).toEqual({
+            'R1-AP': 'radio',
+            'R1-HAP': 'radio',
+            'AP-HAP': 'ip',
+            'AP-DRAP': 'ip',
+            'AP-DALI': 'ip',
+            'DRAP-W1': 'wired',
+            'AP-D1?': 'radio',
+            // nobody said how D2 is connected
+            'AP-D2?': 'unknown',
+        });
+        expect(network.nodes.find((node) => node.id === 'DALI')?.kind).toBe('device');
+        // the links no router's table can list are in the table as well, without hops
+        expect(
+            network.routes.map((route) => [route.router, route.destination, route.connection, route.distance]),
+        ).toEqual([
+            ['R1', 'AP', 'radio', 1],
+            ['R1', 'HAP', 'radio', 1],
+            ['AP', 'HAP', 'ip', undefined],
+            ['AP', 'DRAP', 'ip', undefined],
+            ['AP', 'DALI', 'ip', undefined],
+            ['DRAP', 'W1', 'wired', undefined],
+        ]);
+    });
+
+    it('does not guess the access point of a wired device when there are several', () => {
+        const network = routingNetwork({
+            accessPoint: 'AP',
+            tables: [],
+            devices: ['W1'],
+            accessPoints: ['DRAP1', 'DRAP2'],
+            connections: {DRAP1: 'ip', DRAP2: 'ip', W1: 'wired'},
+        });
+        expect(network.edges.find((edge) => edge.to === 'W1')).toMatchObject({
+            from: 'AP',
+            assumed: true,
+            connection: 'wired',
+        });
+    });
+
     it('keeps one edge per pair, the measured one with the shorter distance', () => {
         const network = routingNetwork({
             accessPoint: 'AP',

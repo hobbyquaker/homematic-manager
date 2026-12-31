@@ -1,5 +1,6 @@
 import type {DeviceDescription} from '@homematic-manager/core';
 
+import {linkBetween, type Connection} from './connection.js';
 import type {RoutingEntry} from './routingTable.js';
 
 /**
@@ -89,17 +90,24 @@ export interface NetworkEdge {
     readonly isStatic: boolean;
     /** Not from a table: a device no router lists, or a router whose table names no access point. */
     readonly assumed: boolean;
+    readonly connection: Connection;
 }
 
-/** One route as a router reported it, with the addresses resolved - the table beside the graph. */
+/**
+ * One row of the table beside the graph: a route as a router reported it, with the addresses
+ * resolved, or a link by IP or wire, which no table lists.
+ */
 export interface NetworkRoute {
     readonly router: string;
     readonly destination: string;
     readonly nextHop: string;
-    readonly distance: number;
+    /** The hops, `undefined` for a link that is not from a table. */
+    readonly distance: number | undefined;
     readonly rssi: number | undefined;
     readonly neighbour: boolean;
     readonly isStatic: boolean;
+    /** The link this route starts with: from the router to the next hop. */
+    readonly connection: Connection;
 }
 
 export interface RoutingNetwork {
@@ -120,6 +128,10 @@ export interface RoutingNetworkInput {
     /** Routers whose module is on but whose table was not read (or not offered). */
     readonly routers?: readonly string[];
     readonly resolve?: Resolver;
+    /** How the devices are connected; one that is missing here is `unknown`. */
+    readonly connections?: Readonly<Record<string, Connection>>;
+    /** The access point the wired devices hang on, where there is only one. */
+    readonly wiredAccessPoint?: string | undefined;
 }
 
 function pairKey(a: string, b: string): string {
@@ -162,7 +174,13 @@ export function routingNetwork(input: RoutingNetworkInput): RoutingNetwork {
             });
         }
     };
-    const addEdge = (edge: NetworkEdge): void => {
+    const linkOf = (a: string, b: string): Connection => {
+        const of = (id: string): Connection | undefined =>
+            id === ap ? undefined : (input.connections?.[id] ?? 'unknown');
+        return linkBetween(of(a), of(b));
+    };
+    const addEdge = (found: Omit<NetworkEdge, 'connection'>): void => {
+        const edge: NetworkEdge = {...found, connection: linkOf(found.from, found.to)};
         if (edge.from === edge.to || edge.from === '' || edge.to === '') {
             return;
         }
@@ -207,6 +225,7 @@ export function routingNetwork(input: RoutingNetworkInput): RoutingNetwork {
                 rssi: entry.rssi,
                 neighbour: direct,
                 isStatic: entry.isStatic,
+                connection: linkOf(router, nextHop),
             });
             if (direct) {
                 addEdge({
@@ -242,6 +261,36 @@ export function routingNetwork(input: RoutingNetworkInput): RoutingNetwork {
         }
         return seen;
     };
+
+    // a device on the network is reached there, and a wired one through the only access point that
+    // has a bus: neither is in a router's table, and neither is a guess
+    const addKnown = (from: string, to: string): void => {
+        addEdge({from, to, isStatic: false, assumed: false});
+        routes.push({
+            router: from,
+            destination: to,
+            nextHop: to,
+            distance: undefined,
+            rssi: undefined,
+            neighbour: true,
+            isStatic: false,
+            connection: linkOf(from, to),
+        });
+    };
+    const wiredAccessPoint = input.wiredAccessPoint;
+    for (const id of new Set([...otherAccessPoints, ...input.devices])) {
+        const connection = input.connections?.[id];
+        if (id === ap || (connection !== 'ip' && connection !== 'wired')) {
+            continue;
+        }
+        if (connection === 'ip') {
+            addNode(id, true);
+            addKnown(ap, id);
+        } else if (wiredAccessPoint !== undefined && wiredAccessPoint !== id) {
+            addNode(id, true);
+            addKnown(wiredAccessPoint, id);
+        }
+    }
 
     // the other access points hang on the central one; a router that names none reaches it directly
     for (const id of otherAccessPoints) {

@@ -255,6 +255,59 @@ describe('LiteInterfaces', () => {
         expect(h.calls[1]?.params).toEqual(['KEQ0000001:1', 'MASTER', {ON_TIME: {explicitDouble: 5}, LOGGING: 1}]);
     });
 
+    describe('a call with a limit of its own', () => {
+        /** Answers each `getParamset` after `delayMs`, unless the request was given up before. */
+        function slow(delayMs: number, answer: unknown): LiteInterfacesOptions['transport'] {
+            const real = fetchTransport();
+            return {
+                ...real,
+                stream: real.stream.bind(real),
+                request: async (method, url, headers, body, signal) => {
+                    if (!(body ?? '').includes('"getParamset"')) {
+                        return real.request(method, url, headers, body, signal);
+                    }
+                    await new Promise<void>((resolve, reject) => {
+                        const timer = setTimeout(resolve, delayMs);
+                        signal?.addEventListener('abort', () => {
+                            clearTimeout(timer);
+                            reject(new OccuLiteError('timeout', 'the request timed out'));
+                        });
+                    });
+                    return {status: 200, headers: {}, body: JSON.stringify(answer)};
+                },
+            };
+        }
+
+        it('waits for a late routing table, and for nothing else', async () => {
+            const fake = await box();
+            const answer = {jsonrpc: '2.0', id: 1, result: {DYNAMIC_ROUTE_DISTANCE_1: 1}};
+            const h = open(fake.url, {transport: slow(600, answer), rpcTimeoutMs: 300});
+            await h.lite.start();
+            const client = h.lite.client('HmIP-RF');
+
+            await expect(
+                client.call('getParamset', ['000A1B2C3D4E5F', 'ROUTING_TABLE'], {timeoutMs: 5000}),
+            ).resolves.toEqual({DYNAMIC_ROUTE_DISTANCE_1: 1});
+            expect(h.calls.at(-1)).toMatchObject({method: 'getParamset', ok: true});
+            await expect(client.call('getParamset', ['000A1B2C3D4E5F:0', 'MASTER'])).rejects.toThrow('timed out');
+        });
+
+        it('keeps what the system says when it ends the call itself', async () => {
+            const fake = await box();
+            const message = 'the interface process does not answer: HmIP-RF: getParamset: no answer within 30s';
+            const answer = {jsonrpc: '2.0', id: 1, error: {code: -32000, message}};
+            const h = open(fake.url, {transport: slow(1, answer)});
+            await h.lite.start();
+            const failure = await h.lite
+                .client('HmIP-RF')
+                .call('getParamset', ['000A1B2C3D4E5F', 'ROUTING_TABLE'], {timeoutMs: 5000})
+                .catch((error: unknown) => error);
+            expect(failure).toBeInstanceOf(BackendError);
+            expect(failure).toMatchObject({kind: 'rpc', faultCode: -32000});
+            expect((failure as BackendError).message).toContain('no answer within 30s');
+        });
+    });
+
     it('keeps a fault of the interface process a fault, with its code', async () => {
         const fake = await box({failing: ['BidCos-RF.KEQ0000001:1']});
         const h = open(fake.url);

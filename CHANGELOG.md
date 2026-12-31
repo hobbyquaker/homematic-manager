@@ -21,7 +21,8 @@ Versions before 3.0 are in the [releases](https://github.com/hobbyquaker/homemat
 - **Radio > Routers: "Read routing tables" can be used.** The button in the graph and the one of each router in the list
   waited for something no CCU reports and stayed grey on every system. They are now available for each HmIP device that
   has routing switched on, except access points on the network, which did not answer such a request. Where there is
-  nothing to read, the reason stands beside the button. A router has up to two minutes to answer. (#174, @Dodai)
+  nothing to read, the reason stands beside the button. A router has up to two minutes to answer; an openccu-lite system ends the
+  read after 30 seconds so far, and the page then says that. (#174, @Dodai)
 - **The routing graph is readable:** no name and no value covers another one, and the devices use the whole drawing instead
   of its middle. Where a link has no room for its value, the table has it.
 

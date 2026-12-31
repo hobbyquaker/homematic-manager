@@ -57,6 +57,15 @@ export function tableAccess(state: Pick<RouterState, 'enabled' | 'network'>): Ta
     return state.enabled ? 'readable' : 'off';
 }
 
+/**
+ * After how many seconds the system ended the read of a table, when that is what the error says. An
+ * openccu-lite system limits every call; the router may still have been about to answer.
+ */
+export function endedAfter(error: string): number | undefined {
+    const found = /\bno answer within (?:(\d+)m)?(\d+)s\b/.exec(error);
+    return found ? Number(found[1] ?? 0) * 60 + Number(found[2]) : undefined;
+}
+
 /** One router-capable device as the Routers view lists it. */
 export interface RouterState {
     readonly address: string;

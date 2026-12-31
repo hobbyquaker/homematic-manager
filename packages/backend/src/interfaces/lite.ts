@@ -117,6 +117,29 @@ export interface LiteInterfacesOptions {
     readonly createClient?: (options: OccuLiteOptions) => OccuLite;
 }
 
+/**
+ * `OccuLite.call` with a limit of its own for one call; the client's `call` has only the one of all
+ * requests. The system may end the call earlier, and then says so in its answer.
+ */
+async function callWithin(
+    box: OccuLite,
+    interfaceName: string,
+    method: string,
+    params: readonly unknown[],
+    timeoutMs: number,
+): Promise<unknown> {
+    const answer = await box.request<{result?: unknown; error?: {code: number; message: string}} | undefined>(
+        'POST',
+        `/api/rpc/v1/json/${encodeURIComponent(interfaceName)}`,
+        {jsonrpc: '2.0', method, params, id: 1},
+        {timeout: timeoutMs},
+    );
+    if (answer?.error) {
+        throw new OccuLiteError('rpc-fault', answer.error.message, {faultCode: answer.error.code, method});
+    }
+    return answer?.result;
+}
+
 interface LiteEntry {
     readonly name: string;
     readonly target: InterfaceTarget;
@@ -925,12 +948,11 @@ export class LiteInterfaces implements Interfaces {
                 throw connectionError(`${entry.name}: not connected to the openccu-lite system`);
             }
             const typed = box.capabilities.json_double === true;
+            const wire = params.map((value) => toWire(value, typed));
             const result = fromWire(
-                await box.call(
-                    entry.name,
-                    method,
-                    params.map((value) => toWire(value, typed)),
-                ),
+                options.timeoutMs === undefined
+                    ? await box.call(entry.name, method, wire)
+                    : await callWithin(box, entry.name, method, wire, options.timeoutMs),
             );
             this.#record(entry.name, method, params, started, origin, {ok: true, result});
             return result;

@@ -465,6 +465,32 @@ describe('the routing graph of the radio tab (task 98)', () => {
         expect(screen.getByTestId(`route-row-${PLUG}-${SWDO}`).classList.contains('hmm-network-row-focus')).toBe(true);
     });
 
+    it('says that the system ended a read, not that the router did not answer', async () => {
+        const transport = new MockTransport({demo: true});
+        const get = transport.handlerFor('paramset.get');
+        transport.respond('paramset.get', (...params) => {
+            if (params[2] === 'ROUTING_TABLE') {
+                throw new Error('HmIP-RF: getParamset: no answer within 30s');
+            }
+            return get(...params);
+        });
+        await mountApp({transport, hash: '#/HmIP-RF/rssi'});
+        await fireEvent.click(await waitFor(() => screen.getByTestId('radio-view-routers')));
+        await fireEvent.click(screen.getByTestId('routers-mode-graph'));
+        await waitFor(() => {
+            expect(screen.getByTestId('routing-read').hasAttribute('disabled')).toBe(false);
+        });
+        await fireEvent.click(screen.getByTestId('routing-read'));
+        const failures = await waitFor(() => screen.getByTestId('routing-read-failures'));
+        expect(failures.textContent).toContain('Vom System beendet: ');
+        expect(failures.textContent).not.toContain('Nicht geantwortet');
+
+        await fireEvent.click(screen.getByTestId(`node-${PLUG}`));
+        const error = await waitFor(() => screen.getByTestId('router-table-error'));
+        expect(error.textContent).toContain('nach 30 Sekunden beendet');
+        expect(error.textContent).not.toContain('nicht geantwortet');
+    });
+
     it('keeps the last read across a reload, with its time, and reads nothing for it', async () => {
         const first = new MockTransport({demo: true});
         const {storage} = await mountApp({transport: first, hash: '#/HmIP-RF/rssi'});

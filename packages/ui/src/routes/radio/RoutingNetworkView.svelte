@@ -6,6 +6,7 @@
     import type {Connection} from '../../lib/util/connection.js';
     import {formatDateTime} from '../../lib/util/format.js';
     import {placeLabels, textWidth} from '../../lib/util/graphLabels.js';
+    import {endedAfter} from '../../lib/util/routers.js';
     import {
         layoutNetwork,
         routingNetwork,
@@ -208,7 +209,18 @@
             );
         }),
     );
-    const failures = $derived(Object.entries(stored?.tables ?? {}).filter(([, table]) => table.error !== undefined));
+    const failed = $derived(
+        Object.entries(stored?.tables ?? {}).flatMap(([router, table]) =>
+            table.error === undefined ? [] : [{router, ended: endedAfter(table.error) !== undefined}],
+        ),
+    );
+    /** The routers that gave no table, by what happened. */
+    const failures = $derived(
+        [
+            {text: t('Not answered'), routers: failed.filter((entry) => !entry.ended)},
+            {text: t('Ended by the system'), routers: failed.filter((entry) => entry.ended)},
+        ].filter((group) => group.routers.length > 0),
+    );
 </script>
 
 <div class="hmm-network" data-testid="routing-network">
@@ -246,7 +258,9 @@
     </p>
     {#if failures.length > 0}
         <p class="hmm-network-failures" data-testid="routing-read-failures">
-            {t('Not answered')}: {failures.map(([router]) => label(router)).join(', ')}
+            {failures
+                .map((group) => `${group.text}: ${group.routers.map((entry) => label(entry.router)).join(', ')}`)
+                .join('; ')}
         </p>
     {/if}
 

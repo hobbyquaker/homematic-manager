@@ -1,7 +1,14 @@
 import {describe, expect, it} from 'vitest';
 
 import {MockTransport} from '../transport/MockTransport.js';
-import {isRouterCapable, maintenanceAddress, routerCount, routingEnabled, tableAccess} from '../util/routers.js';
+import {
+    endedAfter,
+    isRouterCapable,
+    maintenanceAddress,
+    routerCount,
+    routingEnabled,
+    tableAccess,
+} from '../util/routers.js';
 
 import {DevicesStore} from './DevicesStore.svelte.js';
 import {NoticesStore} from './NoticesStore.svelte.js';
@@ -279,6 +286,15 @@ describe('the routing tables (task 98)', () => {
         expect(routers.tablesOf('HmIP-RF')?.tables[PLUG]).toMatchObject({address: PLUG, error: 'timeout'});
         expect(notices.items).toHaveLength(1);
         expect(notices.items[0]?.level).toBe('warn');
+    });
+
+    it.each([
+        ['HmIP-RF: getParamset: no answer within 30s', 30],
+        ['HmIP-RF: getParamset: no answer within 1m50s', 110],
+        ['HmIP-RF: getParamset timed out after 110000 ms', undefined],
+        ['HmIP-RF: UNREACH', undefined],
+    ])('tells a read the system ended from a router that did not answer: %s', (error, seconds) => {
+        expect(endedAfter(error)).toBe(seconds);
     });
 
     it('pauses between two routers', async () => {

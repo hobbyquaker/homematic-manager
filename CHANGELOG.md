@@ -8,6 +8,8 @@ Versions before 3.0 are in the [releases](https://github.com/hobbyquaker/homemat
 
 ## [Unreleased]
 
+## [4.0.4] — 2026-12-31
+
 ### Fixed
 
 - **HmIP-eTRV: the whisper mode is where the CCU has it**, in the easy view with the thermostat's other settings, as
@@ -2312,6 +2314,7 @@ XML-RPC on `/RPC3` of port 2121, so a user-defined interface reaches it, but no 
 available to verify that against]; and the extended set of device-specific editors (universal light
 effects, RGBW/dual-white, alarm panel, the ESI energy meter, door locks).
 
+[4.0.4]: https://github.com/hobbyquaker/homematic-manager/compare/v4.0.3...v4.0.4
 [4.0.3]: https://github.com/hobbyquaker/homematic-manager/compare/v4.0.2...v4.0.3
 [4.0.2]: https://github.com/hobbyquaker/homematic-manager/compare/v4.0.1...v4.0.2
 [4.0.1]: https://github.com/hobbyquaker/homematic-manager/compare/v4.0.0...v4.0.1

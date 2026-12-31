@@ -245,10 +245,17 @@ gh release view v3.0.0-beta.n --json isDraft,name,assets --jq '.isDraft, .name, 
       **As Latest, not as a pre-release and not left as a draft** (the maintainer, 2026-09-12, for
       beta.14 and on: "publish as Latest"). There is no stable 3.0 yet, so a beta that is only a
       pre-release is never the one GitHub and the desktop updater show; publish as soon as the assets
-      are attached and check out. beta.10 to beta.18 went out that way.
+      are attached and check out. beta.10 to beta.18 went out that way. A release goes out like this.
+      **Since 3.0.0 there is a stable version, so a pre-release (beta, release candidate) goes out as a
+      pre-release** and never as Latest: the workflows create the draft without that mark, so it is set when
+      publishing. Then check that Latest is still the last stable version - the desktop updater and the addon's
+      update check follow it -, that npm has the pre-release under `beta` only, and that the image's `latest`,
+      `x` and `x.y` did not move.
 
 ```sh
-gh release edit v3.0.0-beta.n --draft=false --prerelease=false --latest
+gh release edit vX.Y.Z --draft=false --prerelease=false --latest               # a release
+gh release edit vX.Y.Z-rc.n --draft=false --prerelease --latest=false           # a pre-release
+gh api repos/hobbyquaker/homematic-manager/releases/latest --jq .tag_name       # the last stable one
 ```
 
 - [ ] **Right after publishing, every updater and link-mode URL answers 200** (B-47, task 53): the

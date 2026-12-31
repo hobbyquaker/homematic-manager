@@ -8,6 +8,11 @@ Versions before 3.0 are in the [releases](https://github.com/hobbyquaker/homemat
 
 ## [Unreleased]
 
+## [4.1.0-rc.0] — 2026-12-31
+
+A release candidate. Reading the table of a real radio router and a real HmIP-DRG-DALI have not been tested: feedback is
+welcome in the [issues](https://github.com/hobbyquaker/homematic-manager/issues).
+
 ### Added
 
 - **The routing graph and its table tell radio, IP and wired links apart.** An access point on the network
@@ -18,13 +23,13 @@ Versions before 3.0 are in the [releases](https://github.com/hobbyquaker/homemat
 
 ### Fixed
 
-- **Radio > Routers: "Read routing tables" can be used.** The button in the graph and the one of each router in the list
-  waited for something no CCU reports and stayed grey on every system. They are now available for each HmIP device that
-  has routing switched on, except access points on the network, which did not answer such a request. Where there is
-  nothing to read, the reason stands beside the button. A router has up to two minutes to answer; an openccu-lite system ends the
-  read after 30 seconds so far, and the page then says that. (#174, @Dodai)
-- **The routing graph is readable:** no name and no value covers another one, and the devices use the whole drawing instead
-  of its middle. Where a link has no room for its value, the table has it.
+- **Radio > Routers: "Read routing tables" should now be usable.** The button in the graph and the one of each router in
+  the list waited for something no CCU reports and stayed grey on every system. They should be available for each HmIP
+  device that has routing switched on, except access points on the network, which did not answer such a request. Where
+  there is nothing to read, the reason stands beside the button. A router has up to two minutes to answer. An
+  openccu-lite system ends the read after 30 seconds so far, and the page then says so. (#174, @Dodai)
+- **The routing graph should be readable:** no name and no value covers another one, and the devices use the whole drawing
+  instead of its middle. Where a link has no room for its value, the table has it.
 
 ## [4.0.4] — 2026-12-31
 
@@ -2332,6 +2337,7 @@ XML-RPC on `/RPC3` of port 2121, so a user-defined interface reaches it, but no 
 available to verify that against]; and the extended set of device-specific editors (universal light
 effects, RGBW/dual-white, alarm panel, the ESI energy meter, door locks).
 
+[4.1.0-rc.0]: https://github.com/hobbyquaker/homematic-manager/compare/v4.0.4...v4.1.0-rc.0
 [4.0.4]: https://github.com/hobbyquaker/homematic-manager/compare/v4.0.3...v4.0.4
 [4.0.3]: https://github.com/hobbyquaker/homematic-manager/compare/v4.0.2...v4.0.3
 [4.0.2]: https://github.com/hobbyquaker/homematic-manager/compare/v4.0.1...v4.0.2

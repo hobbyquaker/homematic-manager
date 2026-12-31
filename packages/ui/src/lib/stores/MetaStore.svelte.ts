@@ -89,6 +89,10 @@ export class MetaStore {
             const fallbacks: Language[] = ['en', 'de'];
             const wanted: Language[] = [language, ...fallbacks.filter((code) => code !== language)];
             const loaded = await Promise.all(wanted.map((code) => this.source.translations(code)));
+            // #175: the shell may have switched the language again while these tables were read
+            if (this.#language !== language) {
+                return;
+            }
             const [primary, ...rest] = loaded;
             this.lookup = new TranslationLookup(primary, ...rest);
             this.available = loaded.some((entry) => entry !== undefined);

@@ -20,6 +20,7 @@
     import Dialog from 'occulite-ui/components/Dialog';
     import LanguageSwitch from 'occulite-ui/components/LanguageSwitch';
     import MultiSelect from 'occulite-ui/components/MultiSelect';
+    import {LANGUAGE_LABELS} from '../lib/i18n/i18n.svelte.js';
     import {getStores} from '../lib/stores/context.js';
     import {isHmipInterface} from '../lib/stores/suppression.js';
     import {LOCAL_NETWORK_HINT, testMayBeLocalNetworkBlock} from '../lib/util/localNetwork.js';
@@ -126,7 +127,8 @@
                       callback: {ip: '', xmlrpcPort: 0, binrpcPort: 0},
                       // The stored *choice*, not the resolved language: a profile that has never
                       // been saved must not turn "the browser decides" into a fixed German (D-36).
-                      language: stores.app.languageChoice,
+                      // Inside openccu-lite's shell nothing is chosen, so nothing is stored (#175).
+                      ...(stores.shellLanguage === undefined ? {language: stores.app.languageChoice} : {}),
                       writePaceMs: 250,
                       rpcLogFolder: '',
                   };
@@ -295,8 +297,11 @@
         }
         saving = false;
         if (ok) {
-            stores.app.setLanguage(connection.language ?? 'auto');
-            stores.i18n.language = stores.app.language;
+            // #175: inside openccu-lite's shell the field is disabled, and the stored choice stays
+            if (stores.shellLanguage === undefined) {
+                stores.app.setLanguage(connection.language ?? 'auto');
+            }
+            stores.applyLanguage();
             open = false;
             await stores.start();
         }
@@ -1197,13 +1202,28 @@
                             <label class="hmm-config-row">
                                 <span class="hmm-config-label">{t('Language')}</span>
                                 <span class="hmm-config-field">
-                                    <LanguageSwitch
-                                        language={draft.language ?? 'auto'}
-                                        label={t('Language')}
-                                        autoLabel={t('Browser language')}
-                                        testId="config-language"
-                                        onchange={setDraftLanguage}
-                                    />
+                                    {#if stores.shellLanguage !== undefined}
+                                        <!-- #175: inside openccu-lite's shell the page follows the system -->
+                                        <select
+                                            class="hmm-select hmm-language"
+                                            aria-label={t('Language')}
+                                            data-testid="config-language"
+                                            disabled
+                                        >
+                                            <option>{LANGUAGE_LABELS[stores.shellLanguage]}</option>
+                                        </select>
+                                        <small class="hmm-config-help" data-testid="config-language-system"
+                                            >{t("The system's language applies here")}</small
+                                        >
+                                    {:else}
+                                        <LanguageSwitch
+                                            language={draft.language ?? 'auto'}
+                                            label={t('Language')}
+                                            autoLabel={t('Browser language')}
+                                            testId="config-language"
+                                            onchange={setDraftLanguage}
+                                        />
+                                    {/if}
                                 </span>
                             </label>
 

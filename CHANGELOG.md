@@ -8,6 +8,13 @@ Versions before 3.0 are in the [releases](https://github.com/hobbyquaker/homemat
 
 ## [Unreleased]
 
+### Fixed
+
+- **openccu-lite: inside the system's menu, Homematic Manager is in the system's language**, and follows it at once when
+  it is changed, as it already did with the light and dark theme. The language setting is disabled there and says so.
+  The language chosen in Homematic Manager itself stays stored and applies as before wherever it is opened on its own: in a
+  tab of its own, on a CCU and in the desktop app. (#175, @FernetMenta)
+
 ## [4.0.2] — 2026-12-30
 
 ### Fixed

@@ -102,6 +102,9 @@ longer counts (the rule every addon for openccu-lite follows):
   page is linked from the description. On openccu-lite the app has its own entry in the addon menu
   and the shell frames the Config-Url behind ⚙ and the *Settings* button, so there the install
   (`update_script`) and `rc.d/hmm info` name the settings page, `/addons/hmm/settings.cgi?cmd=config`.
+- **the look**: inside the system's menu the app follows the system's theme, and since 4.0.3 the system's
+  language, both at once when they are changed. The language setting of the app is disabled there; the
+  choice stored in it applies when the app is opened in a tab of its own.
 - **the settings page is for administrators** (since 3.0.0-beta.18): the settings page and
   `service.cgi` (start, stop, restart, status, the log view) want a session the box names as `admin`
   in `GET /api/auth/v1/state` - the gate's header, or where the box does not confirm it, the session

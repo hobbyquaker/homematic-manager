@@ -17,6 +17,11 @@ export const UI_MESSAGES: MessageCatalogue = {
     Language: {de: 'Sprache', en: 'Language'},
     // D-36: the first entry of the language setting, and the default.
     'Browser language': {de: 'Sprache des Browsers', en: 'Browser language'},
+    // #175: under the disabled language setting inside openccu-lite's shell.
+    "The system's language applies here": {
+        de: 'Hier gilt die Sprache des Systems',
+        en: "The system's language applies here",
+    },
     // Task 22: the drag handle on the RPC drawer's upper edge.
     'Resize the RPC log': {de: 'Größe des RPC-Protokolls ändern', en: 'Resize the RPC log'},
     Theme: {de: 'Design', en: 'Theme'},

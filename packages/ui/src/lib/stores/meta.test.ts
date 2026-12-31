@@ -50,6 +50,28 @@ describe('TransportDataSource', () => {
 });
 
 describe('MetaStore', () => {
+    it('ends in the language asked for last, whichever table arrives first (#175)', async () => {
+        const source = new TransportDataSource(new MockTransport({demo: true}));
+        let release = (): void => undefined;
+        const held = new Promise<void>((resolve) => (release = resolve));
+        const translations = source.translations.bind(source);
+        let hold = true;
+        // the first language's tables arrive after the second one's
+        source.translations = async (code) => {
+            if (hold) await held;
+            return translations(code);
+        };
+        const meta = new MetaStore(new MockTransport({demo: true}), {source});
+        const german = meta.setLanguage('de');
+        hold = false;
+        const english = meta.setLanguage('en');
+        await english;
+        expect(meta.lookup.languages[0]).toBe('en');
+        release();
+        await german;
+        expect(meta.lookup.languages[0]).toBe('en');
+    });
+
     it('loads the language with en and de behind it, so a missing string falls back (#119)', async () => {
         const transport = new MockTransport({demo: true});
         const meta = new MetaStore(transport);

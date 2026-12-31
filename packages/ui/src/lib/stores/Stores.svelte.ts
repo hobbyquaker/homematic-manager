@@ -1,9 +1,11 @@
-import type {Transport} from '@homematic-manager/core';
+import {untrack} from 'svelte';
+
+import type {Language, Transport} from '@homematic-manager/core';
 
 import type {DataSource} from '@homematic-manager/core';
 
 import type {HostBridge} from '../host/types.js';
-import {I18n} from '../i18n/i18n.svelte.js';
+import {I18n, UI_LANGUAGES} from '../i18n/i18n.svelte.js';
 import {HMIP_METADATA_HINT, looksLikeHmipMetadataFault} from '../util/hmipMetadata.js';
 import {LOCAL_NETWORK_HINT, looksLikeLocalNetworkBlock} from '../util/localNetwork.js';
 
@@ -83,8 +85,10 @@ export class Stores {
     readonly console: ConsoleStore;
     /** Issue #124: what is staged and not written yet. */
     readonly changeSet: ChangeSetStore;
-    /** Task 71: inside openccu-lite's shell, and the shell's theme. */
+    /** Task 71: inside openccu-lite's shell, and the shell's theme and language. */
     readonly shell: ShellEmbedding;
+    /** #175: ends the effect that follows the shell's language. */
+    readonly #offShellLanguage: () => void;
     /** B-42: set once `start()` has selected the first interface. */
     #started = false;
     /** B-107: the unsubscribe of the listener that follows the system's interface list. */
@@ -104,7 +108,9 @@ export class Stores {
             },
         });
         this.app = new AppStore(transport, this.notices, options);
-        this.i18n = new I18n(this.app.language);
+        // #175: before the i18n, so that the first paint is in the shell's language already
+        this.shell = 'shellWindow' in options ? new ShellEmbedding(options.shellWindow) : new ShellEmbedding();
+        this.i18n = new I18n(this.language);
         this.interfaces = new InterfacesStore(transport, this.notices);
         this.devices = new DevicesStore(transport, this.notices);
         this.names = new NamesStore(transport, this.notices);
@@ -151,11 +157,43 @@ export class Stores {
                 void this.#interfaceSelected(isStoreInterface(previous));
             }
         });
-        this.shell = 'shellWindow' in options ? new ShellEmbedding(options.shellWindow) : new ShellEmbedding();
         this.host = new HostStore({
             ...(options.hostBridge === undefined ? {} : {bridge: options.hostBridge}),
             ...(options.hostScope === undefined ? {} : {scope: options.hostScope}),
         });
+        let followed = this.shellLanguage;
+        this.#offShellLanguage = $effect.root(() => {
+            $effect(() => {
+                const language = this.shellLanguage;
+                if (language !== followed) {
+                    followed = language;
+                    untrack(() => {
+                        this.applyLanguage();
+                    });
+                }
+            });
+        });
+    }
+
+    /**
+     * #175: the language of openccu-lite's shell around the page, or `undefined` - outside the shell,
+     * in one that sends only its theme, and for a language this UI does not have.
+     */
+    get shellLanguage(): Language | undefined {
+        return UI_LANGUAGES.find((language) => language === this.shell.lang);
+    }
+
+    /** The language the page is in: the shell's inside openccu-lite's shell, else the app's own (D-36). */
+    get language(): Language {
+        return this.shellLanguage ?? this.app.language;
+    }
+
+    /** Puts {@link language} into effect: the UI's texts, and the CCU's string tables. */
+    applyLanguage(): void {
+        this.i18n.language = this.language;
+        // The CCU string tables are 3 MB per language and nothing waits for them: a dialog that
+        // opens before they arrive shows the CCU's identifiers and re-renders when they do.
+        void this.meta.setLanguage(this.language).catch(() => undefined);
     }
 
     /**
@@ -192,10 +230,7 @@ export class Stores {
      */
     async start(): Promise<void> {
         await this.app.load();
-        this.i18n.language = this.app.language;
-        // The CCU string tables are 3 MB per language and nothing waits for them: a dialog that
-        // opens before they arrive shows the CCU's identifiers and re-renders when they do.
-        void this.meta.setLanguage(this.app.language).catch(() => undefined);
+        this.applyLanguage();
         // The host is optional and must never hold up the CCU work, so its failure is swallowed.
         void this.host.load().catch(() => undefined);
         await Promise.all([this.interfaces.load(), this.names.load(), this.rpcLog.load(), this.taxonomy.load()]);
@@ -295,6 +330,7 @@ export class Stores {
 
     dispose(): void {
         this.#offInterfaces();
+        this.#offShellLanguage();
         this.shell.dispose();
         this.radio.dispose();
         this.host.dispose();

@@ -88,12 +88,45 @@ export function stubHost(platform: string): HostBridge {
     };
 }
 
+export interface FakeShell {
+    /** What `createStores` takes as `shellWindow`. */
+    readonly window: Window;
+    /** Posts the shell's message, as openccu-lite does on load and on every change. */
+    readonly post: (look: {theme?: string; lang?: string}) => void;
+}
+
+/** The page in openccu-lite's shell: a frame of the system's origin, with the shell's look on its URL. */
+export function fakeShell(search: string): FakeShell {
+    const origin = 'http://system.local';
+    const parent = {location: {origin}};
+    const listeners = new Set<(event: MessageEvent) => void>();
+    const frame: Record<string, unknown> = {
+        location: {origin, search},
+        parent,
+        top: parent,
+        addEventListener: (_type: string, listener: (event: MessageEvent) => void) => listeners.add(listener),
+        removeEventListener: (_type: string, listener: (event: MessageEvent) => void) => listeners.delete(listener),
+    };
+    frame['self'] = frame;
+    return {
+        window: frame as unknown as Window,
+        post: (look) => {
+            const event = {origin, source: parent, data: {type: 'openccu-lite:theme', ...look}};
+            for (const listener of [...listeners]) {
+                listener(event as unknown as MessageEvent);
+            }
+        },
+    };
+}
+
 export interface MountOptions {
     readonly transport?: MockTransport;
     /** `#/HmIP-RF/links` - the route the app starts on. */
     readonly hash?: string;
     readonly hostBridge?: HostBridge;
     readonly storage?: MemoryStorage;
+    /** openccu-lite's shell around the page, from {@link fakeShell}. */
+    readonly shell?: FakeShell;
 }
 
 export interface MountedApp {
@@ -120,6 +153,7 @@ export async function mountApp(options: MountOptions = {}): Promise<MountedApp> 
         onHashChange: router.onHashChange,
         storage,
         ...(options.hostBridge === undefined ? {hostScope: {}} : {hostBridge: options.hostBridge}),
+        ...(options.shell === undefined ? {} : {shellWindow: options.shell.window}),
     });
     const target = document.createElement('div');
     target.id = 'app';

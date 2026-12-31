@@ -12,6 +12,7 @@
     import {
         coveredParameters,
         detectDeviceEditors,
+        editorsBesideForm,
         editorContext as buildEditorContext,
         multiApplyEligibility,
     } from '@homematic-manager/core';
@@ -258,17 +259,21 @@
     );
     const easyParams = $derived(expertView && simpleMode ? simpleParams : new Set<string>());
     const fieldsByName = $derived(new Map(fields.map((field) => [field.name, field])));
+    /** The parameters the CCU's form keeps to its expert users; they are in the expert view here. */
+    const formExpertParams = $derived(
+        new Set((simpleView?.expert ?? []).filter((entry) => entry.reason === 'expert').map((entry) => entry.param)),
+    );
     /**
-     * The device editors of task 10 in the easy mode: one whose parameters the CCU's form already
-     * edits is left out there (the duration pairs of a button channel, say, are the form's time
-     * selector). The expert view shows none of them (task 67): it is the raw values and nothing
+     * The device editors of task 10 in the easy mode: beside the CCU's form they draw only what the form has not. The
+     * form wins for a parameter both know (B-119): it has the WebUI's words, order and help, while the editor of named
+     * options drew the whisper mode of a radiator thermostat far below it as "active / inactive". The expert view shows none of them (task 67): it is the raw values and nothing
      * else, so what a reader sees there is exactly what the paramset holds.
      */
     const shownEditors = $derived(
         expertView
             ? []
             : easy && simpleView?.source === 'form'
-              ? editors.filter((spec) => !spec.covers.every((param) => simpleParams.has(param)))
+              ? editorsBesideForm(editors, simpleParams, formExpertParams)
               : editors,
     );
     /**
@@ -580,6 +585,11 @@
                 }
                 return channelModeRequest.answer;
             },
+            // B-119: a bit field over the device's channels (`ABORT_EVENT_SENDING_CHANNELS`) counts them
+            deviceChannels: (index?.childrenOf(deviceAddress) ?? []).map((entry) => ({
+                channel: Number(entry.ADDRESS.slice(entry.ADDRESS.lastIndexOf(':') + 1)),
+                type: entry.TYPE,
+            })),
         };
     }
 

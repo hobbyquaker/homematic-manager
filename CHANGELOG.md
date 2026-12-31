@@ -8,6 +8,20 @@ Versions before 3.0 are in the [releases](https://github.com/hobbyquaker/homemat
 
 ## [Unreleased]
 
+### Fixed
+
+- **HmIP-eTRV: the whisper mode is where the CCU has it**, in the easy view with the thermostat's other settings, as
+  "Normal mode / Whisper mode" and with its help text. It stood below the week profile as "Inactive / Active". The
+  descaling day has the names of the weekdays; its list had shown wrong ones. (FernetMenta, ioBroker forum)
+- **Parameters the CCU keeps to its expert users are in the expert view only**, such as the mode of the temperature fall
+  detection of an HmIP-eTRV.
+
+### Changed
+
+- **Bit fields are checkboxes instead of a number:** the permission of an HmIP-FWI's channels (codes 1 to 20 and the
+  bell button), the channels whose running transmissions a new one cancels (HmIP-FWI, keys and inputs), and the DALI
+  groups of an HmIP-DRG-DALI. The expert view keeps the number. (FernetMenta, ioBroker forum)
+
 ## [4.0.3] — 2026-12-31
 
 ### Fixed

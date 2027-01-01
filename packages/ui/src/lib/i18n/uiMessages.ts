@@ -1437,9 +1437,9 @@ export const UI_MESSAGES: MessageCatalogue = {
         de: 'Ein Access Point im Netzwerk: seine Routing-Tabelle lässt sich nicht lesen',
         en: 'An access point on the network: its routing table cannot be read',
     },
-    'Asking the router for its table. This can take up to two minutes; some systems end the read after 30 seconds.': {
-        de: 'Der Router wird nach seiner Tabelle gefragt. Das kann bis zu zwei Minuten dauern; manche Systeme beenden die Abfrage schon nach 30 Sekunden.',
-        en: 'Asking the router for its table. This can take up to two minutes; some systems end the read after 30 seconds.',
+    'Asking the router for its table. The system ends the read after about 30 seconds.': {
+        de: 'Der Router wird nach seiner Tabelle gefragt. Das System beendet die Abfrage nach etwa 30 Sekunden.',
+        en: 'Asking the router for its table. The system ends the read after about 30 seconds.',
     },
     'Read once from the device itself: costs duty cycle': {
         de: 'Einmal direkt vom Gerät gelesen: kostet Duty Cycle',
@@ -1491,10 +1491,9 @@ export const UI_MESSAGES: MessageCatalogue = {
     assumed: {de: 'angenommen', en: 'assumed'},
     'Assumed: no table lists it': {de: 'Angenommen: keine Tabelle nennt sie', en: 'Assumed: no table lists it'},
     'No routes read yet': {de: 'Noch keine Routen gelesen', en: 'No routes read yet'},
-    'Ended by the system': {de: 'Vom System beendet', en: 'Ended by the system'},
-    'The system ended the read after {seconds} seconds. Whether the router would still have answered is not known.': {
-        de: 'Das System hat die Abfrage nach {seconds} Sekunden beendet. Ob der Router noch geantwortet hätte, ist nicht bekannt.',
-        en: 'The system ended the read after {seconds} seconds. Whether the router would still have answered is not known.',
+    'The router did not answer in time. The system ends the read after about 30 seconds.': {
+        de: 'Der Router hat nicht in der Zeit geantwortet. Das System beendet die Abfrage nach etwa 30 Sekunden.',
+        en: 'The router did not answer in time. The system ends the read after about 30 seconds.',
     },
     'The router did not answer: {error}': {
         de: 'Der Router hat nicht geantwortet: {error}',

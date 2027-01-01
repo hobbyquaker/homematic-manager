@@ -6,7 +6,6 @@
     import type {Connection} from '../../lib/util/connection.js';
     import {formatDateTime} from '../../lib/util/format.js';
     import {placeLabels, textWidth} from '../../lib/util/graphLabels.js';
-    import {endedAfter} from '../../lib/util/routers.js';
     import {
         layoutNetwork,
         routingNetwork,
@@ -209,17 +208,9 @@
             );
         }),
     );
+    /** The routers that gave no table. */
     const failed = $derived(
-        Object.entries(stored?.tables ?? {}).flatMap(([router, table]) =>
-            table.error === undefined ? [] : [{router, ended: endedAfter(table.error) !== undefined}],
-        ),
-    );
-    /** The routers that gave no table, by what happened. */
-    const failures = $derived(
-        [
-            {text: t('Not answered'), routers: failed.filter((entry) => !entry.ended)},
-            {text: t('Ended by the system'), routers: failed.filter((entry) => entry.ended)},
-        ].filter((group) => group.routers.length > 0),
+        Object.entries(stored?.tables ?? {}).flatMap(([router, table]) => (table.error === undefined ? [] : [router])),
     );
 </script>
 
@@ -256,11 +247,9 @@
             'Each router is asked once per read, over the air, with a pause between them; the result is kept until the next read. Entries of battery devices are what the router last heard and may be stale.',
         )}
     </p>
-    {#if failures.length > 0}
+    {#if failed.length > 0}
         <p class="hmm-network-failures" data-testid="routing-read-failures">
-            {failures
-                .map((group) => `${group.text}: ${group.routers.map((entry) => label(entry.router)).join(', ')}`)
-                .join('; ')}
+            {t('Not answered')}: {failed.map((router) => label(router)).join(', ')}
         </p>
     {/if}
 

@@ -58,12 +58,16 @@ export function tableAccess(state: Pick<RouterState, 'enabled' | 'network'>): Ta
 }
 
 /**
- * After how many seconds the system ended the read of a table, when that is what the error says. An
- * openccu-lite system limits every call; the router may still have been about to answer.
+ * Whether an error is a router that did not answer in the time a system gives it, about 30 seconds on every system
+ * (B-123). The system then ends the call with an empty answer, which reads as "Invalid XML-RPC message" on a direct
+ * connection and as one of two texts through openccu-lite's RPC proxy. An empty answer after a few seconds is not that.
  */
-export function endedAfter(error: string): number | undefined {
-    const found = /\bno answer within (?:(\d+)m)?(\d+)s\b/.exec(error);
-    return found ? Number(found[1] ?? 0) * 60 + Number(found[2]) : undefined;
+export function unansweredInTime(error: string): boolean {
+    if (/\bInvalid XML-RPC message\b|\bno answer within \d/.test(error)) {
+        return true;
+    }
+    const empty = /\ban empty answer after (?:(\d+)m)?(\d+(?:\.\d+)?)s(?!\w)/.exec(error);
+    return empty !== null && Number(empty[1] ?? 0) * 60 + Number(empty[2]) >= 20;
 }
 
 /** One router-capable device as the Routers view lists it. */

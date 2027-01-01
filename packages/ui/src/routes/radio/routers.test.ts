@@ -465,12 +465,17 @@ describe('the routing graph of the radio tab (task 98)', () => {
         expect(screen.getByTestId(`route-row-${PLUG}-${SWDO}`).classList.contains('hmm-network-row-focus')).toBe(true);
     });
 
-    it('says that the system ended a read, not that the router did not answer', async () => {
+    // B-123: one fact in every form the systems give it, and never a parse error
+    it.each([
+        'HmIP-RF: getParamset: Invalid XML-RPC message',
+        'HmIP-RF: getParamset: no answer within 30s',
+        'HmIP-RF: getParamset: an empty answer after 30s',
+    ])('says that a router did not answer within the time a system gives it: %s', async (message) => {
         const transport = new MockTransport({demo: true});
         const get = transport.handlerFor('paramset.get');
         transport.respond('paramset.get', (...params) => {
             if (params[2] === 'ROUTING_TABLE') {
-                throw new Error('HmIP-RF: getParamset: no answer within 30s');
+                throw new Error(message);
             }
             return get(...params);
         });
@@ -482,13 +487,13 @@ describe('the routing graph of the radio tab (task 98)', () => {
         });
         await fireEvent.click(screen.getByTestId('routing-read'));
         const failures = await waitFor(() => screen.getByTestId('routing-read-failures'));
-        expect(failures.textContent).toContain('Vom System beendet: ');
-        expect(failures.textContent).not.toContain('Nicht geantwortet');
+        expect(failures.textContent).toContain('Nicht geantwortet: ');
 
         await fireEvent.click(screen.getByTestId(`node-${PLUG}`));
         const error = await waitFor(() => screen.getByTestId('router-table-error'));
-        expect(error.textContent).toContain('nach 30 Sekunden beendet');
-        expect(error.textContent).not.toContain('nicht geantwortet');
+        expect(error.textContent).toContain('nicht in der Zeit geantwortet');
+        expect(error.textContent).toContain('etwa 30 Sekunden');
+        expect(error.textContent).not.toContain('getParamset');
     });
 
     it('keeps the last read across a reload, with its time, and reads nothing for it', async () => {

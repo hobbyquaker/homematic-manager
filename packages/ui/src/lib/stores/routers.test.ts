@@ -2,12 +2,12 @@ import {describe, expect, it} from 'vitest';
 
 import {MockTransport} from '../transport/MockTransport.js';
 import {
-    endedAfter,
     isRouterCapable,
     maintenanceAddress,
     routerCount,
     routingEnabled,
     tableAccess,
+    unansweredInTime,
 } from '../util/routers.js';
 
 import {DevicesStore} from './DevicesStore.svelte.js';
@@ -288,13 +288,21 @@ describe('the routing tables (task 98)', () => {
         expect(notices.items[0]?.level).toBe('warn');
     });
 
+    // B-123: every system ends the read after about 30 s, and says so in these ways
     it.each([
-        ['HmIP-RF: getParamset: no answer within 30s', 30],
-        ['HmIP-RF: getParamset: no answer within 1m50s', 110],
-        ['HmIP-RF: getParamset timed out after 110000 ms', undefined],
-        ['HmIP-RF: UNREACH', undefined],
-    ])('tells a read the system ended from a router that did not answer: %s', (error, seconds) => {
-        expect(endedAfter(error)).toBe(seconds);
+        ['HmIP-RF: getParamset: Invalid XML-RPC message', true],
+        ['HmIP-RF: getParamset: no answer within 30s', true],
+        ['HmIP-RF: getParamset: no answer within 1m50s', true],
+        ['HmIP-RF: getParamset: an empty answer after 30s', true],
+        ['HmIP-RF: getParamset: an empty answer after 30.1s', true],
+        ['HmIP-RF: getParamset: an empty answer after 1m0.2s', true],
+        // an interface process that goes away at once is no silent router
+        ['HmIP-RF: getParamset: an empty answer after 0s', false],
+        ['HmIP-RF: getParamset: an empty answer after 200ms', false],
+        ['HmIP-RF: getParamset: an empty answer after 1.3s', false],
+        ['HmIP-RF: UNREACH', false],
+    ])('tells a router that did not answer in time from another error: %s', (error, silent) => {
+        expect(unansweredInTime(error)).toBe(silent);
     });
 
     it('pauses between two routers', async () => {

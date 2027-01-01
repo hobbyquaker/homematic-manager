@@ -1,16 +1,16 @@
 import type {DeviceDescription} from '@homematic-manager/core';
 
 import {linkBetween, type Connection} from './connection.js';
-import type {RoutingEntry} from './routingTable.js';
+import {routeOf, type RouteHop, type RoutingEntry} from './routingTable.js';
 
 /**
  * Task 98: the routing tables of every router merged into one graph of the HmIP network.
  *
- * What a table says (eQ-3's addendum, task 26's parser): per destination the next hop, the
- * distance in hops, the RSSI of the link where the router measured one, and flags - neighbour,
- * static, and what the destination is (access controller, router, portable device). A neighbour
- * (or a destination that is its own next hop) is one hop from the router; anything else is
- * reached through the next hop. The tables are the routers' view: a device that no router lists
+ * What a table says (eQ-3's addendum, task 26's parser): per destination the next hop, the RSSI of
+ * the link where the router measured one, and flags - neighbour, static, and what the destination is
+ * (access controller, router, portable device), which counts only where the entry says that it is
+ * verified. A neighbour (or a destination that is its own next hop) is drawn at the router;
+ * anything else at its next hop, and a destination without a route at nothing. The tables are the routers' view: a device that no router lists
  * is assumed to talk to the access point directly, and a router whose table names no access point
  * is assumed to reach it directly too - both drawn as assumed edges, not as measured ones.
  *
@@ -80,16 +80,19 @@ export interface NetworkNode {
     readonly kind: NetworkNodeKind;
     /** Whether a table names this node at all (`false`: placed on an assumed edge only). */
     readonly listed: boolean;
+    /** Only entries that are not verified name it. */
+    readonly unverified: boolean;
 }
 
 export interface NetworkEdge {
     readonly from: string;
     readonly to: string;
-    readonly distance?: number | undefined;
     readonly rssi?: number | undefined;
     readonly isStatic: boolean;
     /** Not from a table: a device no router lists, or a router whose table names no access point. */
     readonly assumed: boolean;
+    /** From an entry that is not verified. */
+    readonly unverified: boolean;
     readonly connection: Connection;
 }
 
@@ -101,11 +104,16 @@ export interface NetworkRoute {
     readonly router: string;
     readonly destination: string;
     readonly nextHop: string;
-    /** The hops, `undefined` for a link that is not from a table. */
+    readonly hop: RouteHop;
+    /** The destination and the next hop as the table writes them, `''` for a link that is not from one. */
+    readonly destinationAddress: string;
+    readonly nextHopAddress: string;
+    /** The entry's `DISTANCE`, `undefined` for a link that is not from a table. */
     readonly distance: number | undefined;
     readonly rssi: number | undefined;
     readonly neighbour: boolean;
     readonly isStatic: boolean;
+    readonly unverified: boolean;
     /** The link this route starts with: from the router to the next hop. */
     readonly connection: Connection;
 }
@@ -132,6 +140,8 @@ export interface RoutingNetworkInput {
     readonly connections?: Readonly<Record<string, Connection>>;
     /** The access point the wired devices hang on, where there is only one. */
     readonly wiredAccessPoint?: string | undefined;
+    /** Leaves out the entries that are not verified. */
+    readonly hideUnverified?: boolean;
 }
 
 function pairKey(a: string, b: string): string {
@@ -148,29 +158,32 @@ export function routingNetwork(input: RoutingNetworkInput): RoutingNetwork {
     const edges = new Map<string, NetworkEdge>();
     const routes: NetworkRoute[] = [];
 
+    const flagged = (entry: RoutingEntry | undefined, flag: 'accessController' | 'router'): boolean =>
+        entry?.omValid === true && entry[flag];
     const kindOf = (id: string, entry?: RoutingEntry): NetworkNodeKind => {
-        if (id === ap || otherAccessPoints.has(id) || entry?.accessController === true) {
+        if (id === ap || otherAccessPoints.has(id) || flagged(entry, 'accessController')) {
             return 'access-point';
         }
-        return routerIds.has(id) || entry?.router === true ? 'router' : 'device';
+        return routerIds.has(id) || flagged(entry, 'router') ? 'router' : 'device';
     };
-    const addNode = (id: string, listed: boolean, entry?: RoutingEntry): void => {
+    const addNode = (id: string, listed: boolean, entry?: RoutingEntry, unverified = false): void => {
         if (id === '') {
             return;
         }
         const known = nodes.get(id);
         const kind = kindOf(id, entry);
         if (!known) {
-            nodes.set(id, {id, kind, listed});
+            nodes.set(id, {id, kind, listed, unverified});
             return;
         }
         // a later sighting can only add knowledge: listed, or a more specific kind
         const rank = {device: 0, router: 1, 'access-point': 2} as const;
-        if ((listed && !known.listed) || rank[kind] > rank[known.kind]) {
+        if ((listed && !known.listed) || rank[kind] > rank[known.kind] || (known.unverified && !unverified)) {
             nodes.set(id, {
                 id,
                 kind: rank[kind] > rank[known.kind] ? kind : known.kind,
                 listed: known.listed || listed,
+                unverified: known.unverified && unverified,
             });
         }
     };
@@ -186,14 +199,10 @@ export function routingNetwork(input: RoutingNetworkInput): RoutingNetwork {
         }
         const key = pairKey(edge.from, edge.to);
         const known = edges.get(key);
-        const better =
-            !known ||
-            (known.assumed && !edge.assumed) ||
-            (!edge.assumed && known.distance === undefined && edge.distance !== undefined) ||
-            (!edge.assumed &&
-                edge.distance !== undefined &&
-                known.distance !== undefined &&
-                edge.distance < known.distance);
+        // measured before unverified before assumed, and one with its value before one without
+        const rank = (of: NetworkEdge): number =>
+            (of.assumed ? 0 : of.unverified ? 2 : 4) + (of.rssi === undefined ? 0 : 1);
+        const better = !known || rank(edge) > rank(known);
         if (better) {
             edges.set(key, edge);
         }
@@ -210,36 +219,33 @@ export function routingNetwork(input: RoutingNetworkInput): RoutingNetwork {
     for (const table of input.tables) {
         const router = table.router;
         for (const entry of table.entries) {
-            const destination = resolve(entry.destination);
-            const nextHop = entry.nextHop === '' ? destination : resolve(entry.nextHop);
-            if (destination === router) {
+            const route = routeOf(entry, resolve);
+            const {destination, nextHop, hop, neighbour, unverified} = route;
+            if (destination === router || (unverified && input.hideUnverified === true)) {
                 continue;
             }
-            addNode(destination, true, entry);
-            const direct = entry.isNeighbour || nextHop === destination;
+            addNode(destination, true, entry, unverified);
             routes.push({
                 router,
                 destination,
                 nextHop,
+                hop,
+                destinationAddress: entry.destination,
+                nextHopAddress: entry.nextHop,
                 distance: entry.distance,
                 rssi: entry.rssi,
-                neighbour: direct,
+                neighbour,
                 isStatic: entry.isStatic,
-                connection: linkOf(router, nextHop),
+                unverified,
+                connection: linkOf(router, neighbour ? destination : nextHop),
             });
-            if (direct) {
-                addEdge({
-                    from: router,
-                    to: destination,
-                    distance: entry.distance,
-                    rssi: entry.rssi,
-                    isStatic: entry.isStatic,
-                    assumed: false,
-                });
-            } else {
-                addNode(nextHop, true);
-                addEdge({from: router, to: nextHop, isStatic: entry.isStatic, assumed: false});
-                addEdge({from: nextHop, to: destination, isStatic: entry.isStatic, assumed: false});
+            const link = {isStatic: entry.isStatic, assumed: false, unverified};
+            if (neighbour) {
+                addEdge({...link, from: router, to: destination, rssi: entry.rssi});
+            } else if (hop === 'via') {
+                addNode(nextHop, true, undefined, unverified);
+                addEdge({...link, from: router, to: nextHop});
+                addEdge({...link, from: nextHop, to: destination});
             }
         }
     }
@@ -265,15 +271,19 @@ export function routingNetwork(input: RoutingNetworkInput): RoutingNetwork {
     // a device on the network is reached there, and a wired one through the only access point that
     // has a bus: neither is in a router's table, and neither is a guess
     const addKnown = (from: string, to: string): void => {
-        addEdge({from, to, isStatic: false, assumed: false});
+        addEdge({from, to, isStatic: false, assumed: false, unverified: false});
         routes.push({
             router: from,
             destination: to,
             nextHop: to,
+            hop: 'direct',
+            destinationAddress: '',
+            nextHopAddress: '',
             distance: undefined,
             rssi: undefined,
             neighbour: true,
             isStatic: false,
+            unverified: false,
             connection: linkOf(from, to),
         });
     };
@@ -295,13 +305,13 @@ export function routingNetwork(input: RoutingNetworkInput): RoutingNetwork {
     // the other access points hang on the central one; a router that names none reaches it directly
     for (const id of otherAccessPoints) {
         if (!touches(id)) {
-            addEdge({from: ap, to: id, isStatic: false, assumed: true});
+            addEdge({from: ap, to: id, isStatic: false, assumed: true, unverified: false});
         }
     }
     const joined = connected();
     for (const id of routerIds) {
         if (!joined.has(id)) {
-            addEdge({from: ap, to: id, isStatic: false, assumed: true});
+            addEdge({from: ap, to: id, isStatic: false, assumed: true, unverified: false});
         }
     }
     // a device nobody lists talks to the access point directly, as far as anybody can tell
@@ -311,12 +321,15 @@ export function routingNetwork(input: RoutingNetworkInput): RoutingNetwork {
         }
         addNode(id, false);
         if (!touches(id)) {
-            addEdge({from: ap, to: id, isStatic: false, assumed: true});
+            addEdge({from: ap, to: id, isStatic: false, assumed: true, unverified: false});
         }
     }
 
     return {accessPoint: ap, nodes: [...nodes.values()], edges: [...edges.values()], routes};
 }
+
+/** From here on the drawing uses small circles, and names and values only where there is room. */
+export const CROWDED = 60;
 
 /** A node's place in the drawing. */
 export interface NodePosition {
@@ -383,8 +396,9 @@ export function layoutNetwork(network: RoutingNetwork, size: number): Map<string
 
     // every node gets the share of the circle its branch needs. What has something behind it stays
     // near the middle, by its hops; what ends a branch goes to the edge, where there is room for its
-    // name - in two rows once there are many, so that neighbours are not side by side
-    const crowded = total > 8;
+    // name - in two rows once there are many, in three in a large network, so that neighbours are not
+    // side by side
+    const rows = total > CROWDED ? [0.45, 0.375, 0.3] : total > 8 ? [0.43, 0.33] : [0.43];
     let leaf = 0;
     const place = (id: string, from: number): void => {
         const share = (leavesBehind(id) / total) * 2 * Math.PI;
@@ -394,7 +408,7 @@ export function layoutNetwork(network: RoutingNetwork, size: number): Map<string
         if (children.length > 0) {
             radius = size * (0.18 + (0.08 * (ring - 1)) / Math.max(maxRing - 2, 1));
         } else {
-            radius = size * (crowded && leaf % 2 === 1 ? 0.33 : 0.43);
+            radius = size * (rows[leaf % rows.length] ?? 0.43);
             leaf += 1;
         }
         const angle = from + share / 2;
@@ -413,4 +427,46 @@ export function layoutNetwork(network: RoutingNetwork, size: number): Map<string
     // the first branch points straight up
     placeAll(first, -Math.PI / 2 - lead);
     return positions;
+}
+
+/**
+ * Moves circles that overlap apart, each pair by half of what is missing; `fixed` stays. What has room
+ * already is not touched, so a small network keeps its layout.
+ */
+export function separate(
+    positions: ReadonlyMap<string, NodePosition>,
+    radiusOf: (id: string) => number,
+    size: number,
+    fixed: string,
+): Map<string, NodePosition> {
+    const GAP = 3;
+    const points = [...positions].map(([id, {x, y, ring}]) => ({id, x, y, ring, r: radiusOf(id)}));
+    const inside = (value: number, r: number): number => Math.min(Math.max(value, r + 1), size - r - 1);
+    for (let round = 0; round < 60; round += 1) {
+        let moved = 0;
+        for (const [i, a] of points.entries()) {
+            for (const b of points.slice(i + 1)) {
+                const need = a.r + b.r + GAP;
+                const dx = b.x - a.x;
+                const dy = b.y - a.y;
+                const apart = Math.hypot(dx, dy);
+                if (apart >= need - 0.01) {
+                    continue;
+                }
+                moved += 1;
+                // two on the same spot part sideways
+                const [ux, uy] = apart === 0 ? [1, 0] : [dx / apart, dy / apart];
+                const push = need - apart;
+                const share = a.id === fixed ? 0 : b.id === fixed ? 1 : 0.5;
+                a.x = inside(a.x - ux * push * share, a.r);
+                a.y = inside(a.y - uy * push * share, a.r);
+                b.x = inside(b.x + ux * push * (1 - share), b.r);
+                b.y = inside(b.y + uy * push * (1 - share), b.r);
+            }
+        }
+        if (moved === 0) {
+            break;
+        }
+    }
+    return new Map(points.map(({id, x, y, ring}) => [id, {x, y, ring}]));
 }

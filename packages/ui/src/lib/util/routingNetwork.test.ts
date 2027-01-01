@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 
-import {layoutNetwork, routingNetwork, routingResolver, type RoutingNetwork} from './routingNetwork.js';
+import {layoutNetwork, routingNetwork, routingResolver, separate, type RoutingNetwork} from './routingNetwork.js';
 import type {RoutingEntry} from './routingTable.js';
 
 function entry(
@@ -157,7 +157,7 @@ describe('the merged routing network (task 98)', () => {
         });
     });
 
-    it('keeps one edge per pair, the measured one with the shorter distance', () => {
+    it('keeps one edge per pair, the measured one', () => {
         const network = routingNetwork({
             accessPoint: 'AP',
             tables: [
@@ -211,5 +211,88 @@ describe('the merged routing network (task 98)', () => {
         }
         // the same network draws the same way
         expect(layoutNetwork(network, 600)).toEqual(positions);
+    });
+
+    it('draws no node for the next hop 000000, and no line to a destination without a route', () => {
+        const network = routingNetwork({
+            accessPoint: 'AP',
+            tables: [
+                {
+                    router: 'R1',
+                    entries: [
+                        entry('AP', 'AP', 4, {isNeighbour: true}),
+                        entry('0A0B0C', '000000', 7, {isNeighbour: false, omValid: false}),
+                    ],
+                },
+            ],
+            devices: ['R1'],
+        });
+        expect(network.nodes.map((node) => node.id).sort()).toEqual(['0A0B0C', 'AP', 'R1']);
+        expect(edgeKeys(network)).toEqual(['R1-AP']);
+        expect(network.routes[1]).toMatchObject({hop: 'none', unverified: true, nextHopAddress: '000000'});
+        expect(layoutNetwork(network, 600).has('0A0B0C')).toBe(true);
+    });
+
+    it('believes the flags of a verified entry only, and marks what only unverified ones name', () => {
+        const network = routingNetwork({
+            accessPoint: 'AP',
+            tables: [
+                {
+                    router: 'R1',
+                    entries: [
+                        entry('X1', 'AP', 7, {isNeighbour: false, omValid: false, accessController: true}),
+                        entry('X2', 'AP', 7, {isNeighbour: false, omValid: false, router: true}),
+                        entry('X3', 'X3', 5, {isNeighbour: true, router: true}),
+                        // the same device, named by both kinds of entry
+                        entry('X3', 'AP', 7, {isNeighbour: false, omValid: false}),
+                    ],
+                },
+            ],
+            devices: [],
+        });
+        const node = (id: string): unknown => network.nodes.find((found) => found.id === id);
+        expect(node('X1')).toMatchObject({kind: 'device', unverified: true});
+        expect(node('X2')).toMatchObject({kind: 'device', unverified: true});
+        expect(node('X3')).toMatchObject({kind: 'router', unverified: false});
+        expect(network.edges.find((edge) => edge.to === 'X1')?.unverified).toBe(true);
+    });
+
+    it('leaves the unverified entries out when asked to', () => {
+        const network = routingNetwork({
+            accessPoint: 'AP',
+            hideUnverified: true,
+            tables: [
+                {
+                    router: 'R1',
+                    entries: [
+                        entry('AP', 'AP', 4, {isNeighbour: true}),
+                        entry('X1', 'AP', 7, {isNeighbour: false, omValid: false}),
+                        entry('X2', '000000', 7, {isNeighbour: false}),
+                    ],
+                },
+            ],
+            devices: [],
+        });
+        expect(network.nodes.map((node) => node.id)).toEqual(['AP', 'R1']);
+        expect(network.routes).toHaveLength(1);
+    });
+
+    it('moves circles apart that overlap, the fixed one and those with room excepted', () => {
+        const at = (x: number, y: number): {x: number; y: number; ring: number} => ({x, y, ring: 1});
+        const before = new Map([
+            ['AP', at(100, 100)],
+            ['a', at(104, 100)],
+            ['b', at(104, 100)],
+            ['c', at(30, 30)],
+        ]);
+        const after = separate(before, () => 10, 200, 'AP');
+        expect(after.get('AP')).toEqual(at(100, 100));
+        expect(after.get('c')).toEqual(at(30, 30));
+        const points = [...after.values()];
+        points.forEach((p, i) => {
+            for (const q of points.slice(i + 1)) {
+                expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeGreaterThanOrEqual(22.5);
+            }
+        });
     });
 });

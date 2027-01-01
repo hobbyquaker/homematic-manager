@@ -8,6 +8,24 @@ Versions before 3.0 are in the [releases](https://github.com/hobbyquaker/homemat
 
 ## [Unreleased]
 
+### Changed
+
+- **The routing table of a radio router in a large network should be readable now.** With about a hundred devices in a
+  table, the circles and names of its graph lay on top of each other. The dialog now shows the list first and the graph
+  below it. Both name the devices, with the radio address behind the name. In the graph no circle covers another one:
+  the router is in the middle, and the stronger the signal, the nearer the device. Pointing at a device, or choosing it
+  in the graph or in the list, shows its name, RSSI and next hop. Both graphs can be enlarged. (@Dodai, #174)
+- Entries whose details the router marks as not verified are dimmed in the lists and dotted in the graphs, and can be
+  hidden. What such an entry says about a device, such as "access controller", no longer makes it one in the graph. (#174)
+- The page and the dialog treat neighbours alike: both show the next hop the router reports for them. (#174)
+- The dialog's column "Hops" is now called `DISTANCE`, as in the router's answer. The value is no longer on the lines or
+  in the page's list. eQ-3 describes it as the number of hops, but a real router reports 4 to 7 even for devices that it
+  reaches directly. (#174)
+
+### Fixed
+
+- The next hop `000000` should no longer be drawn as a device. It now reads "no route". (#174)
+
 ## [4.1.0-rc.1] — 2027-01-01
 
 A release candidate. Writing with "All MASTER" has been tested with simulated devices only, not with real ones, and no

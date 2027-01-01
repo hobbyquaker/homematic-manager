@@ -732,8 +732,8 @@
                     <ShutterManualCalibration {interfaceName} {address} />
                 {/if}
                 {#if paramset === 'ROUTING_TABLE'}
-                    <!-- task 26: an HmIP router's table is read-only and numbered; a graph says more than rows -->
-                    <RoutingTable values={original} self={address.split(':')[0] ?? address} />
+                    <!-- task 26: an HmIP router's table is read-only and numbered; its list and graph say more than rows -->
+                    <RoutingTable {interfaceName} values={original} self={address.split(':')[0] ?? address} />
                 {/if}
             {/snippet}
             {#snippet rows()}

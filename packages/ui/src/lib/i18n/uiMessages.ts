@@ -707,15 +707,53 @@ export const UI_MESSAGES: MessageCatalogue = {
     },
     Destination: {de: 'Ziel', en: 'Destination'},
     'Next hop': {de: 'Nächster Hop', en: 'Next hop'},
-    Hops: {de: 'Hops', en: 'Hops'},
-    hops: {de: {one: 'Hop', other: 'Hops'}, en: {one: 'hop', other: 'hops'}},
+    direct: {de: 'direkt', en: 'direct'},
+    'no route': {de: 'keine Route', en: 'no route'},
+    Verified: {de: 'Geprüft', en: 'Verified'},
+    'Not verified': {de: 'Nicht geprüft', en: 'Not verified'},
+    'not verified': {de: 'nicht geprüft', en: 'not verified'},
+    'not in the device list': {de: 'nicht in der Geräteliste', en: 'not in the device list'},
+    'OM_VALID: the router has verified what it says about the device': {
+        de: 'OM_VALID: Der Router hat seine Angaben zum Gerät geprüft',
+        en: 'OM_VALID: the router has verified what it says about the device',
+    },
+    'Hide unverified entries ({count})': {
+        de: 'Nicht geprüfte Einträge ausblenden ({count})',
+        en: 'Hide unverified entries ({count})',
+    },
+    'Entries whose details the router marks as not verified (OM_VALID), and entries without a route.': {
+        de: 'Einträge, deren Angaben der Router als nicht geprüft kennzeichnet (OM_VALID), und Einträge ohne Route.',
+        en: 'Entries whose details the router marks as not verified (OM_VALID), and entries without a route.',
+    },
+    '{shown} of {total} entries': {de: '{shown} von {total} Einträgen', en: '{shown} of {total} entries'},
+    'DISTANCE is the value as the router reports it, 0 to 7. eQ-3 describes it as the number of hops, but routers also report 4 to 7 for devices they reach directly: do not read it as a distance.':
+        {
+            de: 'DISTANCE ist der Wert, wie ihn der Router meldet, 0 bis 7. eQ-3 beschreibt ihn als Anzahl der Hops, Router melden aber auch für direkt erreichbare Geräte 4 bis 7: Lesen Sie ihn nicht als Entfernung.',
+            en: 'DISTANCE is the value as the router reports it, 0 to 7. eQ-3 describes it as the number of hops, but routers also report 4 to 7 for devices they reach directly: do not read it as a distance.',
+        },
+    'Next hop of other entries, not in the table itself': {
+        de: 'Nächster Hop anderer Einträge, selbst nicht in der Tabelle',
+        en: 'Next hop of other entries, not in the table itself',
+    },
+    'Point at a device or choose one, here or in the list, to see its name and its next hop.': {
+        de: 'Zeigen Sie auf ein Gerät oder wählen Sie eines, hier oder in der Liste: Name und nächster Hop stehen dann hier.',
+        en: 'Point at a device or choose one, here or in the list, to see its name and its next hop.',
+    },
+    'The router is in the middle. The nearer a device, the stronger its signal; the outer rings are the entries without RSSI. The colours are the RSSI steps of the Radio view. R: router, AC: access controller, P: portable. Dotted: not verified.':
+        {
+            de: 'In der Mitte steht der Router. Je näher ein Gerät, desto stärker sein Signal; auf den äußeren Ringen stehen die Einträge ohne RSSI. Die Farben sind die RSSI-Stufen der Ansicht „Funk“. R: Router, AC: Access Controller, P: tragbar. Gepunktet: nicht geprüft.',
+            en: 'The router is in the middle. The nearer a device, the stronger its signal; the outer rings are the entries without RSSI. The colours are the RSSI steps of the Radio view. R: router, AC: access controller, P: portable. Dotted: not verified.',
+        },
+    Zoom: {de: 'Zoom', en: 'Zoom'},
+    'Zoom in': {de: 'Vergrößern', en: 'Zoom in'},
+    'Zoom out': {de: 'Verkleinern', en: 'Zoom out'},
+    'Show the whole graph': {de: 'Den ganzen Graph zeigen', en: 'Show the whole graph'},
     Neighbour: {de: 'Nachbar', en: 'Neighbour'},
     Static: {de: 'Statisch', en: 'Static'},
     Router: {de: 'Router', en: 'Router'},
     'Access controller': {de: 'Access Controller', en: 'Access controller'},
     Portable: {de: 'Tragbar', en: 'Portable'},
     'Listener mode': {de: 'Empfangsmodus', en: 'Listener mode'},
-    Valid: {de: 'Gültig', en: 'Valid'},
     'Unsuppress all': {de: 'Keine unterdrücken', en: 'Unsuppress all'},
     'A suppressed one reports a value that raises no message; the CCU shows it as inactive.': {
         de: 'Eine unterdrückte meldet einen Wert, der keine Meldung auslöst; die CCU zeigt sie als inaktiv.',
@@ -1489,7 +1527,14 @@ export const UI_MESSAGES: MessageCatalogue = {
         en: '?: the system does not say how the device is connected',
     },
     assumed: {de: 'angenommen', en: 'assumed'},
-    'Assumed: no table lists it': {de: 'Angenommen: keine Tabelle nennt sie', en: 'Assumed: no table lists it'},
+    'Assumed: no table has a way to it': {
+        de: 'Angenommen: keine Tabelle nennt einen Weg',
+        en: 'Assumed: no table has a way to it',
+    },
+    'Point at a device to see its name; a router opens its table, any other device its routes.': {
+        de: 'Zeigen Sie auf ein Gerät, um seinen Namen zu sehen. Ein Router öffnet seine Tabelle, jedes andere Gerät zeigt seine Routen.',
+        en: 'Point at a device to see its name; a router opens its table, any other device its routes.',
+    },
     'No routes read yet': {de: 'Noch keine Routen gelesen', en: 'No routes read yet'},
     'The router did not answer in time. The system ends the read after about 30 seconds.': {
         de: 'Der Router hat nicht in der Zeit geantwortet. Das System beendet die Abfrage nach etwa 30 Sekunden.',

@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {parseRoutingTable, routingGraph} from './routingTable.js';
+import {parseRoutingTable, routeOf, type Route} from './routingTable.js';
 
 describe('routing table (task 26)', () => {
     const values = {
@@ -37,19 +37,52 @@ describe('routing table (task 26)', () => {
         expect(entries[1]).toMatchObject({isStatic: true, portable: true, listenerMode: 'ALWAYS', rssi: undefined});
     });
 
-    it('draws neighbours on the router and the rest behind their next hop', () => {
-        const graph = routingGraph('00SELF', parseRoutingTable(values));
-        expect(graph.nodes.map((node) => node.id)).toEqual(['00SELF', '0011AAAA', '0011BBBB', '0011CCCC']);
-        expect(graph.nodes[1]).toMatchObject({router: true});
-        expect(graph.edges).toEqual([
-            {from: '00SELF', to: '0011AAAA', distance: 1, rssi: -71, isStatic: false},
-            {from: '0011AAAA', to: '0011BBBB', isStatic: true},
-            {from: '00SELF', to: '0011CCCC', distance: 1, rssi: undefined, isStatic: false},
-        ]);
+    it('takes what an entry says about the device for verified where the field is missing', () => {
+        const entries = parseRoutingTable({...values, DYNAMIC_ROUTE_OM_VALID_1: false});
+        expect(entries.map((entry) => entry.omValid)).toEqual([true, false, true]);
     });
 
     it('is empty for an empty table', () => {
         expect(parseRoutingTable({})).toEqual([]);
-        expect(routingGraph('00SELF', []).edges).toEqual([]);
+    });
+});
+
+describe('what an entry says about the way to its destination', () => {
+    const resolve = (address: string): string => (address === '0A0A0A' ? 'LAMP' : address);
+    const of = (destination: string, nextHop: string, isNeighbour = false, omValid = true): Route => {
+        const [entry] = parseRoutingTable({
+            DYNAMIC_ROUTE_IP_DESTINATION_ADDRESS_1: destination,
+            DYNAMIC_ROUTE_NEXT_HOP_ADDRESS_1: nextHop,
+            DYNAMIC_ROUTE_DISTANCE_1: 7,
+            DYNAMIC_ROUTE_IS_NEIGHBOUR_1: isNeighbour,
+            DYNAMIC_ROUTE_OM_VALID_1: omValid,
+        });
+        return routeOf(entry!, resolve);
+    };
+
+    it('resolves both addresses and keeps the next hop of a neighbour', () => {
+        expect(of('0A0A0A', '0B0B0B', true)).toMatchObject({
+            destination: 'LAMP',
+            nextHop: '0B0B0B',
+            hop: 'via',
+            neighbour: true,
+            unverified: false,
+        });
+        expect(of('0B0B0B', '0A0A0A')).toMatchObject({nextHop: 'LAMP', hop: 'via', neighbour: false});
+    });
+
+    it('calls a destination that is its own next hop, or has none given, direct', () => {
+        expect(of('0A0A0A', '0A0A0A')).toMatchObject({hop: 'direct', neighbour: true});
+        expect(of('0A0A0A', '')).toMatchObject({hop: 'direct', neighbour: true, nextHop: 'LAMP'});
+    });
+
+    it.each(['000000', '0', '0x000000', '00000000'])('reads next hop %s as no route, not as a device', (zero) => {
+        expect(of('0A0A0A', zero)).toMatchObject({hop: 'none', neighbour: false, nextHop: 'LAMP', unverified: true});
+        // the router reaches a neighbour all the same
+        expect(of('0A0A0A', zero, true)).toMatchObject({hop: 'direct', neighbour: true, unverified: false});
+    });
+
+    it('relies on nothing in an entry that is not verified', () => {
+        expect(of('0A0A0A', '0B0B0B', false, false).unverified).toBe(true);
     });
 });

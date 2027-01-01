@@ -87,6 +87,9 @@ export class RoutersStore {
     /** Interface -> the devices with an `IP_ADDRESS`: the access points. */
     accessPoints = $state<Record<string, readonly string[]>>({});
 
+    /** Whether the lists and graphs leave out the entries that are not verified; one choice for all of them. */
+    hideUnverified = $state(false);
+
     readonly #transport: Transport;
     readonly #notices: NoticesStore;
     readonly #devices: DevicesStore;

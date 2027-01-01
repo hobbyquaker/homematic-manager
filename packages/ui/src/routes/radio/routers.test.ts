@@ -3,6 +3,7 @@ import {beforeEach, describe, expect, it} from 'vitest';
 
 import {MockTransport} from '../../lib/transport/MockTransport.js';
 import {mountApp} from '../../testHarness.js';
+import {CENTRAL, DEVICES, HAPS, radioText, ROUTER, ROUTING_TABLE} from '../../../test/fixtures/routingTable150.js';
 
 /** The demo's plugs: one routes, the other could. An HmIP-BSM has no router module. */
 const PLUG = '0001D709A1B2C3';
@@ -519,5 +520,199 @@ describe('the routing graph of the radio tab (task 98)', () => {
         });
         expect(screen.getByTestId(`route-row-${PLUG}-${ETRV}`)).toBeTruthy();
         expect(tableReads(second)).toBe(0);
+    });
+});
+
+describe('a router’s table with 150 entries (B-124)', () => {
+    /** The demo with the devices of the fixture instead of its own, and the fixture's table. */
+    function large(): MockTransport {
+        const transport = new MockTransport({demo: true});
+        const list = transport.handlerFor('devices.list');
+        transport.respond('devices.list', async (...params) =>
+            params[0] === 'HmIP-RF'
+                ? DEVICES.flatMap(({address, type, radio}) => [
+                      {
+                          ADDRESS: address,
+                          TYPE: type,
+                          CHILDREN: [`${address}:0`],
+                          PARAMSETS: ['MASTER'],
+                          FIRMWARE: type === 'HMIP-PSM' ? '2.6.2' : '1.0.0',
+                          VERSION: 1,
+                          RF_ADDRESS: radio,
+                          INTERFACE: 'HmIP-RF',
+                      },
+                      {
+                          ADDRESS: `${address}:0`,
+                          TYPE: 'MAINTENANCE',
+                          PARENT: address,
+                          PARENT_TYPE: type,
+                          PARAMSETS: ['MASTER', 'VALUES'],
+                          INDEX: 0,
+                          VERSION: 1,
+                      },
+                  ])
+                : list(...params),
+        );
+        transport.respond('names.get', () =>
+            Object.fromEntries(
+                DEVICES.filter((device) => device !== CENTRAL).map((device) => [device.address, device.name]),
+            ),
+        );
+        const bool = {TYPE: 'BOOL' as const, OPERATIONS: 3, FLAGS: 1, DEFAULT: false};
+        transport.respond('paramset.description', (_interface, address, paramset) =>
+            paramset === 'MASTER' && address === `${ROUTER.address}:0` ? {ROUTER_MODULE_ENABLED: bool} : {},
+        );
+        transport.respond('paramset.get', (_interface, address, paramset) =>
+            paramset === 'ROUTING_TABLE'
+                ? {...ROUTING_TABLE}
+                : address === `${ROUTER.address}:0` && paramset === 'MASTER'
+                  ? {ROUTER_MODULE_ENABLED: true}
+                  : {},
+        );
+        return transport;
+    }
+
+    async function openTable(): Promise<HTMLElement> {
+        await mountApp({transport: large(), hash: '#/HmIP-RF/rssi'});
+        await fireEvent.click(await waitFor(() => screen.getByTestId('radio-view-routers')));
+        const button = await waitFor(() => {
+            const found = screen.getByTestId(`routing-table-${ROUTER.address}`);
+            expect(found.hasAttribute('disabled')).toBe(false);
+            return found;
+        });
+        await fireEvent.click(button);
+        const dialog = await waitFor(() => screen.getByTestId('router-table-dialog'));
+        await waitFor(() => within(dialog).getByTestId('router-graph'));
+        return dialog;
+    }
+
+    /** The row of a radio address, and its cells. */
+    const rowFor = (dialog: HTMLElement, radio: string): HTMLElement => {
+        const row = [...dialog.querySelectorAll<HTMLElement>('tbody tr')].find((found) =>
+            found.querySelector('th')?.textContent.includes(radio),
+        );
+        if (!row) {
+            throw new Error(`no row for ${radio}`);
+        }
+        return row;
+    };
+    const cells = (row: HTMLElement): string[] =>
+        [...row.children].map((cell) => cell.textContent.replace(/\s+/g, ' ').trim());
+    const unverifiedRows = (dialog: HTMLElement): number => dialog.querySelectorAll('.hmm-routing-unverified').length;
+
+    it('shows the list first and the graph after it, with the names, and the addresses behind them', async () => {
+        const dialog = await openTable();
+        const table = dialog.querySelector('table')!;
+        const graph = within(dialog).getByTestId('router-graph');
+        expect(table.compareDocumentPosition(graph) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(dialog.querySelectorAll('tbody tr')).toHaveLength(150);
+
+        expect(cells(rowFor(dialog, radioText(HAPS[0]!.radio))).slice(0, 4)).toEqual([
+            'Access Point Werkstatt C00003',
+            'direkt',
+            '-76 dBm',
+            '✔',
+        ]);
+        // a neighbour keeps the next hop the router gives it
+        const lamp = DEVICES.find((device) => device.name === 'Stehlampe Bibliothek')!;
+        expect(cells(rowFor(dialog, radioText(lamp.radio))).slice(0, 2)).toEqual([
+            `Stehlampe Bibliothek ${radioText(lamp.radio)}`,
+            'Access Point Dachboden C00004',
+        ]);
+        // the devices with a name come first
+        expect(cells(dialog.querySelectorAll<HTMLElement>('tbody tr')[149]!)[0]).toContain('nicht in der Geräteliste');
+    });
+
+    it('reads 000000 as no route and draws no device for it', async () => {
+        const dialog = await openTable();
+        expect(cells(rowFor(dialog, '0A1005')).slice(0, 2)).toEqual(['0A1005 nicht in der Geräteliste', 'keine Route']);
+        expect(within(dialog).queryByTestId('router-node-000000')).toBeNull();
+        expect(dialog.textContent).not.toContain('000000');
+    });
+
+    it('calls DISTANCE by its name, says what it is not, and writes it on no line', async () => {
+        const dialog = await openTable();
+        expect([...dialog.querySelectorAll('thead th')].map((cell) => cell.textContent)).toContain('DISTANCE');
+        expect(within(dialog).getByTestId('routing-distance-note').textContent).toContain('nicht als Entfernung');
+        expect(within(dialog).getByTestId('router-graph').textContent).not.toMatch(/Hops|DISTANCE/);
+    });
+
+    it('marks the entries that are not verified and hides them in the dialog and on the page', async () => {
+        const dialog = await openTable();
+        expect(unverifiedRows(dialog)).toBe(19);
+        const before = within(dialog).getByTestId('router-graph').getBoundingClientRect();
+        const hide = within(dialog).getByTestId('routing-hide-unverified');
+        await fireEvent.click(hide);
+        expect(dialog.querySelectorAll('tbody tr')).toHaveLength(131);
+        expect(within(dialog).getByTestId('routing-count').textContent).toBe('131 von 150 Einträgen');
+        expect(within(dialog).queryByTestId('router-node-0A1005')).toBeNull();
+        // the switch itself keeps its count, and the graph its place
+        expect(hide.closest('label')?.textContent).toContain('(19)');
+        expect(within(dialog).getByTestId('router-graph').getBoundingClientRect()).toEqual(before);
+
+        await fireEvent.keyDown(dialog, {key: 'Escape'});
+        await fireEvent.click(screen.getByTestId('routers-mode-graph'));
+        const routes = await waitFor(() => screen.getByTestId('routing-routes'));
+        expect(screen.getByTestId<HTMLInputElement>('network-hide-unverified').checked).toBe(true);
+        expect(within(routes).queryByTestId(`route-row-${ROUTER.address}-0A1005`)).toBeNull();
+        await fireEvent.click(screen.getByTestId('network-hide-unverified'));
+        const row = within(routes).getByTestId(`route-row-${ROUTER.address}-0A1005`);
+        expect(row.classList.contains('hmm-network-row-unverified')).toBe(true);
+        expect(row.textContent).toContain('keine Route');
+        expect(screen.queryByTestId('node-000000')).toBeNull();
+    });
+
+    it('names a device that is chosen in the list in the graph, with the next hop', async () => {
+        const dialog = await openTable();
+        const lamp = DEVICES.find((device) => device.name === 'Stehlampe Bibliothek')!;
+        const detail = within(dialog).getByTestId('router-detail');
+        const height = detail.getBoundingClientRect().height;
+        await fireEvent.click(rowFor(dialog, radioText(lamp.radio)));
+        expect(detail.textContent.replace(/\s+/g, ' ')).toContain(`Stehlampe Bibliothek (${radioText(lamp.radio)}): `);
+        expect(detail.textContent).toContain('Nächster Hop: Access Point Dachboden');
+        expect(
+            within(dialog)
+                .getAllByTestId('router-active-label')
+                .map((label) => label.textContent),
+        ).toEqual(['Access Point Dachboden', 'Stehlampe Bibliothek']);
+        expect(within(dialog).getByTestId('router-next-hop')).toBeTruthy();
+        expect(detail.getBoundingClientRect().height).toBe(height);
+        // once more lets go of it
+        await fireEvent.click(within(dialog).getByTestId(`router-node-${lamp.address}`));
+        expect(within(dialog).queryByTestId('router-active-label')).toBeNull();
+    });
+
+    it('is one tab stop, moved in by the arrow keys', async () => {
+        const dialog = await openTable();
+        const nodes = [...dialog.querySelectorAll<SVGElement>('.hmm-router-node')];
+        expect(nodes.filter((node) => node.getAttribute('tabindex') === '0')).toEqual([nodes[0]]);
+        nodes[0]!.focus();
+        await fireEvent.keyDown(nodes[0]!, {key: 'ArrowRight'});
+        expect(document.activeElement).toBe(nodes[1]);
+        await fireEvent.keyDown(nodes[1]!, {key: 'Enter'});
+        expect(nodes[1]!.getAttribute('aria-pressed')).toBe('true');
+        expect(nodes.filter((node) => node.getAttribute('tabindex') === '0')).toEqual([nodes[1]]);
+    });
+
+    it('zooms by button and key without moving anything around it, and names more devices then', async () => {
+        const dialog = await openTable();
+        const named = (): number => dialog.querySelectorAll('.hmm-router-label').length;
+        const graph = within(dialog).getByTestId('router-graph');
+        const frame = graph.parentElement!;
+        const box = frame.getBoundingClientRect();
+        const before = named();
+        expect(within(dialog).getByTestId('router-graph-zoom-out').hasAttribute('disabled')).toBe(true);
+        await fireEvent.click(within(dialog).getByTestId('router-graph-zoom-in'));
+        await fireEvent.keyDown(graph, {key: '+'});
+        await waitFor(() => {
+            expect(graph.getBoundingClientRect().width).toBeGreaterThan(box.width * 1.9);
+        });
+        expect(frame.getBoundingClientRect()).toEqual(box);
+        expect(named()).toBeGreaterThan(before);
+        await fireEvent.click(within(dialog).getByTestId('router-graph-zoom-reset'));
+        await waitFor(() => {
+            expect(graph.getBoundingClientRect().width).toBeLessThanOrEqual(box.width);
+        });
+        expect(named()).toBe(before);
     });
 });

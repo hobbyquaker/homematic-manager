@@ -282,6 +282,7 @@
 />
 <RouterTableDialog
     bind:open={tableOpen}
+    {interfaceName}
     router={tableAddress}
     table={tables?.[tableAddress]}
     reading={stores.routers.isReadingTable(interfaceName, tableAddress)}

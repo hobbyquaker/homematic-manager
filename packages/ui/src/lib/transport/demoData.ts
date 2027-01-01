@@ -1309,6 +1309,7 @@ const PLUG_ROUTING_TABLE: Paramset = Object.fromEntries(
         [`DYNAMIC_ROUTE_IS_NEIGHBOUR_${String(index)}`, route.distance === 1],
         [`DYNAMIC_ROUTE_IS_STATIC_ROUTE_${String(index)}`, false],
         [`DYNAMIC_ROUTE_OM_ACCESS_CONTROLLER_${String(index)}`, route.ac === true],
+        [`DYNAMIC_ROUTE_OM_VALID_${String(index)}`, true],
     ]),
 );
 

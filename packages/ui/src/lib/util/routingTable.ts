@@ -10,7 +10,12 @@ export interface RoutingEntry {
     readonly index: number;
     readonly destination: string;
     readonly nextHop: string;
-    /** Hops to the destination. */
+    /**
+     * `DISTANCE` as the router reports it, 0 to 7. eQ-3's addendum calls it the number of hops to the
+     * destination, and that does not hold: a router gives its direct neighbours 4 to 7 as well, the
+     * access point at -55 dBm included. What it really counts is unknown, so it is shown under its
+     * own name and nothing is derived from it.
+     */
     readonly distance: number;
     /** Optional: dBm of the link to the destination. */
     readonly rssi: number | undefined;
@@ -21,7 +26,10 @@ export interface RoutingEntry {
     readonly router: boolean;
     readonly portable: boolean;
     readonly listenerMode: string;
-    /** Whether the OM_* fields were verified. */
+    /**
+     * `OM_VALID`: whether what the entry says about the destination (access controller, router,
+     * portable, listener mode) "is verified and valid" (eQ-3's addendum). `true` where the field is missing.
+     */
     readonly omValid: boolean;
 }
 
@@ -75,83 +83,49 @@ export function parseRoutingTable(values: Paramset): RoutingEntry[] {
             router: asBool(field(values, 'OM_ROUTER', index)),
             portable: asBool(field(values, 'OM_PORTABLE_DEVICE', index)),
             listenerMode: asString(field(values, 'OM_LISTENER_MODE', index)),
-            omValid: asBool(field(values, 'OM_VALID', index)),
+            omValid: field(values, 'OM_VALID', index) === undefined || asBool(field(values, 'OM_VALID', index)),
         }))
         .filter((entry) => entry.destination !== '');
 }
 
-export interface RoutingNode {
-    readonly id: string;
-    readonly router: boolean;
-    readonly accessController: boolean;
-    readonly portable: boolean;
-}
-
-export interface RoutingEdge {
-    readonly from: string;
-    readonly to: string;
-    /** Set on the edge that leaves the router: the hops to the destination the route is for. */
-    readonly distance?: number | undefined;
-    readonly rssi?: number | undefined;
-    readonly isStatic: boolean;
-}
-
-export interface RoutingGraph {
-    readonly self: string;
-    readonly nodes: RoutingNode[];
-    readonly edges: RoutingEdge[];
-}
-
 /**
- * The table as a graph seen from the router: a neighbour (or a destination whose next hop is
- * itself) hangs directly on the router; anything else hangs on its next hop, which hangs on the
- * router. Edges are deduplicated by their ends; the router's own edge carries distance and RSSI.
+ * What an entry says about the way to its destination:
+ * - `direct`: the destination is its own next hop (or a neighbour without one);
+ * - `via`: the next hop is another device - for a neighbour too, which the router could reach directly;
+ * - `none`: the next hop is `000000` and the destination no neighbour. Nobody has that address, so
+ *   it says that there is no route.
  */
-export function routingGraph(self: string, entries: readonly RoutingEntry[]): RoutingGraph {
-    const nodes = new Map<string, RoutingNode>([
-        [self, {id: self, router: true, accessController: false, portable: false}],
-    ]);
-    const edges = new Map<string, RoutingEdge>();
-    const addNode = (id: string, entry?: RoutingEntry): void => {
-        if (id === '' || nodes.has(id)) {
-            return;
-        }
-        nodes.set(id, {
-            id,
-            router: entry?.router ?? false,
-            accessController: entry?.accessController ?? false,
-            portable: entry?.portable ?? false,
-        });
+export type RouteHop = 'direct' | 'via' | 'none';
+
+/** `000000` in any length: the address nobody has. */
+function isZeroAddress(address: string): boolean {
+    return /^(0x)?0+$/i.test(address.trim());
+}
+
+/** An entry as the views show it: the addresses resolved, and what follows from the fields. */
+export interface Route {
+    readonly entry: RoutingEntry;
+    readonly destination: string;
+    /** The resolved next hop; the destination itself unless `hop` is `via`. */
+    readonly nextHop: string;
+    readonly hop: RouteHop;
+    /** The router reaches the destination itself: it is a neighbour, or its own next hop. */
+    readonly neighbour: boolean;
+    /** Nothing to rely on: what it says about the destination is not verified, or there is no route. */
+    readonly unverified: boolean;
+}
+
+export function routeOf(entry: RoutingEntry, resolve: (address: string) => string): Route {
+    const destination = resolve(entry.destination);
+    const given = entry.nextHop.trim() === '' ? destination : resolve(entry.nextHop);
+    const zero = isZeroAddress(entry.nextHop);
+    const hop: RouteHop = zero ? (entry.isNeighbour ? 'direct' : 'none') : given === destination ? 'direct' : 'via';
+    return {
+        entry,
+        destination,
+        nextHop: hop === 'via' ? given : destination,
+        hop,
+        neighbour: entry.isNeighbour || hop === 'direct',
+        unverified: !entry.omValid || hop === 'none',
     };
-    const addEdge = (edge: RoutingEdge): void => {
-        const key = `${edge.from}>${edge.to}`;
-        const existing = edges.get(key);
-        if (!existing || (existing.distance === undefined && edge.distance !== undefined)) {
-            edges.set(key, edge);
-        }
-    };
-    for (const entry of entries) {
-        addNode(entry.destination, entry);
-        const direct = entry.isNeighbour || entry.nextHop === '' || entry.nextHop === entry.destination;
-        if (direct) {
-            addEdge({
-                from: self,
-                to: entry.destination,
-                distance: entry.distance,
-                rssi: entry.rssi,
-                isStatic: entry.isStatic,
-            });
-        } else {
-            addNode(entry.nextHop);
-            addEdge({
-                from: self,
-                to: entry.nextHop,
-                distance: entry.distance,
-                rssi: entry.rssi,
-                isStatic: entry.isStatic,
-            });
-            addEdge({from: entry.nextHop, to: entry.destination, isStatic: entry.isStatic});
-        }
-    }
-    return {self, nodes: [...nodes.values()], edges: [...edges.values()]};
 }

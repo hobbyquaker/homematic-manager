@@ -8,6 +8,7 @@
 
     interface Props {
         open?: boolean;
+        interfaceName: string;
         /** The router's device address. */
         router: string;
         table: RouterTable | undefined;
@@ -15,7 +16,7 @@
         reading?: boolean;
     }
 
-    let {open = $bindable(false), router, table, reading = false}: Props = $props();
+    let {open = $bindable(false), interfaceName, router, table, reading = false}: Props = $props();
 
     const stores = getStores();
     const t = stores.i18n.t;
@@ -23,15 +24,15 @@
 </script>
 
 <!--
-    Task 98: a router's own table from the network graph - task 26's graph and list, drawn from the
+    Task 98: a router's own table from the network graph - task 26's list and graph, drawn from the
     entries the last "Read routing tables" brought, so opening it costs no second read on air. The
     routers' list opens it with a read of that one router.
 -->
 <Dialog
     bind:open
     title={`${t('Routing table')}: ${name === router ? router : `${name} (${router})`}`}
-    width="720px"
-    height="80vh"
+    width="960px"
+    height="calc(100vh - 32px)"
     minWidth={320}
     movable
     testId="router-table-dialog"
@@ -41,7 +42,7 @@
             {t('Asking the router for its table. The system ends the read after about 30 seconds.')}
         </p>
     {:else if table?.entries}
-        <RoutingTable self={router} cached={table.entries} readAt={table.readAt} />
+        <RoutingTable {interfaceName} self={router} cached={table.entries} readAt={table.readAt} />
     {:else if table?.error !== undefined}
         <p class="hmm-router-table-error" data-testid="router-table-error">
             {#if unansweredInTime(table.error)}

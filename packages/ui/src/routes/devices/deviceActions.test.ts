@@ -471,6 +471,7 @@ describe('the context menu', () => {
         ).toEqual([
             'Umbenennen',
             'MASTER Paramset',
+            'Alle MASTER',
             'restoreConfigToDevice',
             'clearConfigCache',
             'Konfiguration reparieren',

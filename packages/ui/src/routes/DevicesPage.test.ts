@@ -275,7 +275,7 @@ describe('the paramset buttons (B-33)', () => {
     it('follows each row: SERVICE on the device only, and no empty paramset', async () => {
         const transport = await mountDrs8();
 
-        expect(await offered(DRS8)).toEqual(['SERVICE']);
+        expect(await offered(DRS8)).toEqual(['Alle MASTER', 'SERVICE']);
         // a filled SERVICE on every channel, channel 0 included, and no button for it
         expect(await offered(`${DRS8}:0`)).toEqual(['MASTER', 'VALUES']);
         expect(await offered(`${DRS8}:1`)).toEqual(['MASTER', 'VALUES']);
@@ -302,7 +302,7 @@ describe('the paramset buttons (B-33)', () => {
         const deviceItems = within(screen.getByTestId('devices-menu'))
             .getAllByRole('menuitem')
             .map((item) => item.textContent.trim());
-        expect(deviceItems.slice(0, 2)).toEqual(['Umbenennen', 'SERVICE Parametersatz']);
+        expect(deviceItems.slice(0, 3)).toEqual(['Umbenennen', 'Alle MASTER', 'SERVICE Parametersatz']);
         expect(deviceItems).not.toContain('MASTER Paramset');
 
         await fireEvent.contextMenu(rowOf(`${DRS8}:4`));

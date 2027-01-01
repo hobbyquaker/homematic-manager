@@ -739,10 +739,10 @@ export const UI_MESSAGES: MessageCatalogue = {
         de: 'Zeigen Sie auf ein Gerät oder wählen Sie eines, hier oder in der Liste: Name und nächster Hop stehen dann hier.',
         en: 'Point at a device or choose one, here or in the list, to see its name and its next hop.',
     },
-    'The router is in the middle. The nearer a device, the stronger its signal; the outer rings are the entries without RSSI. The colours are the RSSI steps of the Radio view. R: router, AC: access controller, P: portable. Dotted: not verified.':
+    'The router is in the middle. The nearer a device, the stronger its signal; the outer rings are the entries without RSSI. The colours are the RSSI steps of the Radio view. R: router, AP: access point, P: portable. Dotted: not verified.':
         {
-            de: 'In der Mitte steht der Router. Je näher ein Gerät, desto stärker sein Signal; auf den äußeren Ringen stehen die Einträge ohne RSSI. Die Farben sind die RSSI-Stufen der Ansicht „Funk“. R: Router, AC: Access Controller, P: tragbar. Gepunktet: nicht geprüft.',
-            en: 'The router is in the middle. The nearer a device, the stronger its signal; the outer rings are the entries without RSSI. The colours are the RSSI steps of the Radio view. R: router, AC: access controller, P: portable. Dotted: not verified.',
+            de: 'In der Mitte steht der Router. Je näher ein Gerät, desto stärker sein Signal; auf den äußeren Ringen stehen die Einträge ohne RSSI. Die Farben sind die RSSI-Stufen der Ansicht „Funk“. R: Router, AP: Access Point, P: tragbar. Gepunktet: nicht geprüft.',
+            en: 'The router is in the middle. The nearer a device, the stronger its signal; the outer rings are the entries without RSSI. The colours are the RSSI steps of the Radio view. R: router, AP: access point, P: portable. Dotted: not verified.',
         },
     Zoom: {de: 'Zoom', en: 'Zoom'},
     'Zoom in': {de: 'Vergrößern', en: 'Zoom in'},
@@ -751,7 +751,6 @@ export const UI_MESSAGES: MessageCatalogue = {
     Neighbour: {de: 'Nachbar', en: 'Neighbour'},
     Static: {de: 'Statisch', en: 'Static'},
     Router: {de: 'Router', en: 'Router'},
-    'Access controller': {de: 'Access Controller', en: 'Access controller'},
     Portable: {de: 'Tragbar', en: 'Portable'},
     'Listener mode': {de: 'Empfangsmodus', en: 'Listener mode'},
     'Unsuppress all': {de: 'Keine unterdrücken', en: 'Unsuppress all'},
@@ -1507,7 +1506,30 @@ export const UI_MESSAGES: MessageCatalogue = {
         de: 'Jede Tabelle wird per Funk von ihrem Router gelesen, eine nach der anderen',
         en: 'Each table is read from its router over the air, one after the other',
     },
-    'Reading {done} of {total}…': {de: 'Lese {done} von {total}…', en: 'Reading {done} of {total}…'},
+    'Reading {done} of {total}: {router}': {
+        de: 'Lese {done} von {total}: {router}',
+        en: 'Reading {done} of {total}: {router}',
+    },
+    'Cancelled. Only the read of {router} still has to end.': {
+        de: 'Abgebrochen. Nur die Abfrage von {router} muss noch enden.',
+        en: 'Cancelled. Only the read of {router} still has to end.',
+    },
+    'Cancelled after {done} of {total} routers, last read {time}': {
+        de: 'Nach {done} von {total} Routern abgebrochen, zuletzt gelesen {time}',
+        en: 'Cancelled after {done} of {total} routers, last read {time}',
+    },
+    'Cancel reading': {de: 'Lesen abbrechen', en: 'Cancel reading'},
+    'Ends the reading after the router that is being asked; what was read stays': {
+        de: 'Beendet das Lesen nach dem Router, der gerade gefragt wird; Gelesenes bleibt',
+        en: 'Ends the reading after the router that is being asked; what was read stays',
+    },
+    'Tables of the routers': {de: 'Tabellen der Router', en: 'Tables of the routers'},
+    'being read…': {de: 'wird gelesen…', en: 'being read…'},
+    waiting: {de: 'wartet', en: 'waiting'},
+    'not read': {de: 'nicht gelesen', en: 'not read'},
+    'no answer': {de: 'keine Antwort', en: 'no answer'},
+    'read {time}': {de: 'gelesen {time}', en: 'read {time}'},
+    'older: {time}': {de: 'älter: {time}', en: 'older: {time}'},
     'Last read {time}': {de: 'Zuletzt gelesen {time}', en: 'Last read {time}'},
     'Not read yet: the graph shows every radio device directly at the access point.': {
         de: 'Noch nicht gelesen: der Graph zeigt jedes Funkgerät direkt am Access Point.',

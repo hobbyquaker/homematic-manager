@@ -6,6 +6,7 @@
     import HideUnverified from '../../lib/components/HideUnverified.svelte';
     import NetworkAddress from '../../lib/components/NetworkAddress.svelte';
     import {getStores} from '../../lib/stores/context.js';
+    import {isOlder} from '../../lib/stores/RoutersStore.svelte.js';
     import type {Connection} from '../../lib/util/connection.js';
     import {formatDateTime} from '../../lib/util/format.js';
     import {placeLabels, textWidth, type GraphLabels} from '../../lib/util/graphLabels.js';
@@ -260,6 +261,31 @@
             );
         }),
     );
+    /** What is known of a router's table, in the line of routers above the graph. */
+    function tableState(router: string): {
+        text: string;
+        kind: 'now' | 'waiting' | 'silent' | 'older' | 'read' | 'none';
+    } {
+        const position = progress?.waiting.indexOf(router) ?? -1;
+        if (position === 0) {
+            return {text: t('being read…'), kind: 'now'};
+        }
+        if (position > 0 && progress?.cancelling === false) {
+            return {text: t('waiting'), kind: 'waiting'};
+        }
+        const table = stored?.tables[router];
+        if (stored === undefined || table === undefined) {
+            return {text: t('not read'), kind: 'none'};
+        }
+        if (table.error !== undefined) {
+            return {text: t('no answer'), kind: 'silent'};
+        }
+        const time = formatDateTime(table.readAt, stores.i18n.language);
+        return isOlder(stored, router)
+            ? {text: t('older: {time}', {time}), kind: 'older'}
+            : {text: t('read {time}', {time}), kind: 'read'};
+    }
+
     /** The routers that gave no table. */
     const failed = $derived(
         Object.entries(stored?.tables ?? {}).flatMap(([router, table]) => (table.error === undefined ? [] : [router])),
@@ -277,6 +303,15 @@
             data-testid="routing-read"
             onclick={() => void stores.routers.readTables(interfaceName)}>{t('Read routing tables')}</button
         >
+        <!-- always there, so that nothing moves when a read begins or ends -->
+        <button
+            type="button"
+            class="hmm-button"
+            disabled={progress === undefined || progress.cancelling}
+            title={t('Ends the reading after the router that is being asked; what was read stays')}
+            data-testid="routing-cancel"
+            onclick={() => stores.routers.cancelTables(interfaceName)}>{t('Cancel reading')}</button
+        >
         <span
             id="hmm-routing-read-status"
             class="hmm-network-status"
@@ -284,9 +319,22 @@
             aria-live="polite"
         >
             {#if progress !== undefined}
-                {t('Reading {done} of {total}…', {done: progress.done + 1, total: progress.total})}
+                {progress.cancelling
+                    ? t('Cancelled. Only the read of {router} still has to end.', {
+                          router: label(progress.waiting[0] ?? ''),
+                      })
+                    : t('Reading {done} of {total}: {router}', {
+                          done: Math.min(progress.done + 1, progress.total),
+                          total: progress.total,
+                          router: label(progress.waiting[0] ?? ''),
+                      })}
             {:else if blocked !== ''}
                 {blocked}
+            {:else if stored?.cancelled !== undefined}
+                {t('Cancelled after {done} of {total} routers, last read {time}', {
+                    ...stored.cancelled,
+                    time: formatDateTime(stored.readAt, stores.i18n.language),
+                })}
             {:else if stored !== undefined}
                 {t('Last read {time}', {time: formatDateTime(stored.readAt, stores.i18n.language)})}
             {:else}
@@ -299,11 +347,23 @@
             'Each router is asked once per read, over the air, with a pause between them; the result is kept until the next read. Entries of battery devices are what the router last heard and may be stale.',
         )}
     </p>
-    {#if failed.length > 0}
-        <p class="hmm-network-failures" data-testid="routing-read-failures">
-            {t('Not answered')}: {failed.map((router) => label(router)).join(', ')}
-        </p>
-    {/if}
+    <!-- the list and the line below it are there without a router as well: nothing moves the graph -->
+    <ul class="hmm-network-routers" aria-label={t('Tables of the routers')} data-testid="routing-routers">
+        {#each targets as router (router)}
+            {@const state = tableState(router)}
+            <li data-testid={`routing-router-${router}`} data-state={state.kind}>
+                <span class="hmm-network-router-name" title={label(router)}>{label(router)}</span>
+                <span class="hmm-network-router-state hmm-network-state-{state.kind}">{state.text}</span>
+            </li>
+        {/each}
+    </ul>
+    <p
+        class="hmm-network-failures"
+        title={failed.map((router) => label(router)).join(', ')}
+        data-testid="routing-read-failures"
+    >
+        {#if failed.length > 0}{t('Not answered')}: {failed.map((router) => label(router)).join(', ')}{/if}
+    </p>
 
     <HideUnverified count={unverified} testId="network-hide-unverified" />
 
@@ -563,7 +623,59 @@
     }
 
     .hmm-network-failures {
+        min-height: 1.5em;
+        overflow: hidden;
         color: var(--hmm-warn);
+        line-height: 1.5;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    /* one cell of the same size per router, whatever it says; many of them scroll in themselves */
+    .hmm-network-routers {
+        display: grid;
+        flex: none;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+        gap: 2px 16px;
+        min-height: 1.5em;
+        max-height: 8.5em;
+        margin: 0;
+        padding: 0;
+        overflow-y: auto;
+        font-size: var(--hmm-font-size-small);
+        list-style: none;
+    }
+
+    .hmm-network-routers li {
+        display: flex;
+        gap: 8px;
+        justify-content: space-between;
+        line-height: 1.5;
+    }
+
+    .hmm-network-router-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .hmm-network-router-state {
+        flex: none;
+        color: var(--hmm-fg-muted);
+        font-variant-numeric: tabular-nums;
+    }
+
+    .hmm-network-state-now {
+        color: var(--hmm-accent);
+        font-weight: 600;
+    }
+
+    .hmm-network-state-silent {
+        color: var(--hmm-warn);
+    }
+
+    .hmm-network-state-older {
+        font-style: italic;
     }
 
     /* the graph and the table side by side; below each other where the room is narrow */

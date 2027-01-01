@@ -32,7 +32,7 @@ interface FixtureEntry {
 export const ROUTER: FixtureDevice = {
     address: '0001D7C0FFEE01',
     type: 'HMIP-PSM',
-    name: 'Steckdose Bibliothek',
+    name: 'Steckdose Treppenhaus',
     radio: 0xc0_00_01,
 };
 

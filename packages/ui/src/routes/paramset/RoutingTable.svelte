@@ -86,7 +86,7 @@
 
     function mark(node: RouterNode): string {
         return node.kind === 'access-point'
-            ? 'AC'
+            ? 'AP'
             : node.kind === 'router'
               ? 'R'
               : node.route?.entry.omValid === true && node.route.entry.portable
@@ -167,7 +167,7 @@
                             >{t('Verified')}</th
                         >
                         <th scope="col">{t('Router')}</th>
-                        <th scope="col">{t('Access controller')}</th>
+                        <th scope="col" title="OM_ACCESS_CONTROLLER">{t('Access point')}</th>
                         <th scope="col">{t('Portable')}</th>
                         <th scope="col">{t('Static')}</th>
                         <th scope="col">{t('Listener mode')}</th>
@@ -349,7 +349,7 @@
                 </p>
                 <p class="hmm-routing-hint">
                     {t(
-                        'The router is in the middle. The nearer a device, the stronger its signal; the outer rings are the entries without RSSI. The colours are the RSSI steps of the Radio view. R: router, AC: access controller, P: portable. Dotted: not verified.',
+                        'The router is in the middle. The nearer a device, the stronger its signal; the outer rings are the entries without RSSI. The colours are the RSSI steps of the Radio view. R: router, AP: access point, P: portable. Dotted: not verified.',
                     )}
                 </p>
             </figcaption>

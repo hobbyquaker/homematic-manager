@@ -29,8 +29,28 @@ export interface RouterTable {
 
 /** Task 98: the tables of one interface, from the last "Read routing tables". */
 export interface InterfaceTables {
+    /** When the last answer, or the last router's silence, came in. */
     readonly readAt: number;
+    /** When the last read of all routers began: a table from before that is an older one, see {@link isOlder}. */
+    readonly startedAt?: number | undefined;
+    /** Set when the last read of all routers was cancelled: how many of how many had been asked. */
+    readonly cancelled?: {readonly done: number; readonly total: number} | undefined;
     readonly tables: Record<string, RouterTable>;
+}
+
+/** A read in progress: how many routers of how many are done, and which are left, the one being asked first. */
+export interface TableProgress {
+    readonly done: number;
+    readonly total: number;
+    readonly waiting: readonly string[];
+    /** The user cancelled: the router being asked may still answer, no other one is asked. */
+    readonly cancelling: boolean;
+}
+
+/** A table from an earlier read than the last one of all routers, which did not get to this router (yet). */
+export function isOlder(tables: InterfaceTables, router: string): boolean {
+    const table = tables.tables[router];
+    return table !== undefined && tables.startedAt !== undefined && table.readAt < tables.startedAt;
 }
 
 export interface RoutersStoreOptions {
@@ -80,7 +100,7 @@ export class RoutersStore {
     /** Task 98: the routing tables per interface, from the last read (or the browser's storage). */
     tables = $state<Record<string, InterfaceTables>>({});
     /** Task 98: the read in progress, per interface: how many routers of how many, and which are left. */
-    tableProgress = $state<Record<string, {done: number; total: number; waiting: readonly string[]} | undefined>>({});
+    tableProgress = $state<Record<string, TableProgress | undefined>>({});
 
     /** Interface -> device address -> how it is connected; see {@link ensureConnections}. */
     connections = $state<Record<string, Record<string, Connection>>>({});
@@ -97,6 +117,9 @@ export class RoutersStore {
     readonly #kinds: Record<string, boolean> = {};
     /** The reads in flight per interface, so a second caller waits for the first. */
     readonly #running: Record<string, Promise<void> | undefined> = {};
+
+    /** Interface -> ends the pause before the next router at once. Plain: bookkeeping, never rendered. */
+    readonly #endPause: Record<string, (() => void) | undefined> = {};
 
     readonly #storage: StorageLike | undefined;
     readonly #profile: () => string;
@@ -425,6 +448,9 @@ export class RoutersStore {
      * pause between them, and the result is kept - in this session and in the browser - with the
      * time of the read. Never on a timer. A router that does not answer keeps its error and the
      * read goes on with the next one.
+     *
+     * Each table is there as soon as its router has answered. Until then the router keeps the one from an
+     * earlier read, and for good when the read is cancelled ({@link cancelTables}, {@link isOlder}).
      */
     async readTables(interfaceName: string, only?: string): Promise<void> {
         if (this.isReadingTables(interfaceName)) {
@@ -434,18 +460,44 @@ export class RoutersStore {
         if (targets.length === 0) {
             return;
         }
-        this.tableProgress = {
-            ...this.tableProgress,
-            [interfaceName]: {done: 0, total: targets.length, waiting: targets},
+        const earlier = this.tablesOf(interfaceName);
+        this.#restored.add(interfaceName);
+        const startedAt = only === undefined ? Date.now() : earlier?.startedAt;
+        let cancelled = only === undefined ? undefined : earlier?.cancelled;
+        // one router's table joins the others that were read before; a full read drops those of
+        // routers that have none to read any more
+        let tables: Record<string, RouterTable> = Object.fromEntries(
+            Object.entries(earlier?.tables ?? {}).filter(([router]) => only !== undefined || targets.includes(router)),
+        );
+        if (earlier !== undefined) {
+            this.tables = {
+                ...this.tables,
+                [interfaceName]: {readAt: earlier.readAt, startedAt, cancelled, tables},
+            };
+        }
+        const progress = (done: number): void => {
+            this.tableProgress = {
+                ...this.tableProgress,
+                [interfaceName]: {
+                    done,
+                    total: targets.length,
+                    waiting: targets.slice(done),
+                    cancelling: this.#isCancelling(interfaceName),
+                },
+            };
         };
-        // one router's table joins the others that were read before; a full read starts afresh
-        const tables: Record<string, RouterTable> = only === undefined ? {} : {...this.tablesOf(interfaceName)?.tables};
+        progress(0);
+        let asked = 0;
         let failed = 0;
         try {
-            for (const [position, router] of targets.entries()) {
-                if (position > 0 && this.#pauseMs > 0) {
-                    await new Promise((resolve) => setTimeout(resolve, this.#pauseMs));
+            for (const router of targets) {
+                if (asked > 0) {
+                    await this.#pause(interfaceName);
                 }
+                if (this.#isCancelling(interfaceName)) {
+                    break;
+                }
+                let table: RouterTable;
                 try {
                     const values = await this.#transport.request(
                         'paramset.get',
@@ -453,45 +505,85 @@ export class RoutersStore {
                         router,
                         ROUTING_TABLE_PARAMSET,
                     );
-                    tables[router] = {
-                        readAt: Date.now(),
-                        address: router,
-                        entries: parseRoutingTable(values),
-                    };
+                    table = {readAt: Date.now(), address: router, entries: parseRoutingTable(values)};
                 } catch (error) {
                     failed += 1;
-                    tables[router] = {
+                    table = {
                         readAt: Date.now(),
                         address: router,
                         error: error instanceof Error ? error.message : String(error),
                     };
                 }
-                this.tableProgress = {
-                    ...this.tableProgress,
-                    [interfaceName]: {
-                        done: position + 1,
-                        total: targets.length,
-                        waiting: targets.slice(position + 1),
-                    },
-                };
+                asked += 1;
+                if (only === undefined && asked < targets.length && this.#isCancelling(interfaceName)) {
+                    cancelled = {done: asked, total: targets.length};
+                }
+                tables = {...tables, [router]: table};
+                this.#keep(interfaceName, {readAt: table.readAt, startedAt, cancelled, tables});
+                progress(asked);
+            }
+            // cancelled in the pause, after the last answer was kept
+            if (only === undefined && asked < targets.length && cancelled === undefined) {
+                cancelled = {done: asked, total: targets.length};
+                this.#keep(interfaceName, {
+                    readAt: this.tables[interfaceName]?.readAt ?? Date.now(),
+                    startedAt,
+                    cancelled,
+                    tables,
+                });
             }
         } finally {
             this.tableProgress = {...this.tableProgress, [interfaceName]: undefined};
         }
-        const result: InterfaceTables = {readAt: Date.now(), tables};
-        this.#restored.add(interfaceName);
+        if (failed > 0) {
+            this.#notices.push(
+                'warn',
+                `getParamset ${ROUTING_TABLE_PARAMSET}: ${String(failed)} / ${String(asked)}`,
+                interfaceName,
+            );
+        }
+    }
+
+    /**
+     * Ends the read of several tables: no further router is asked, and what was read stays. The router being
+     * asked cannot be called back; its answer is still taken, and nothing else is read until then, so that
+     * no two reads are on air at once.
+     */
+    cancelTables(interfaceName: string): void {
+        const progress = this.tableProgress[interfaceName];
+        if (progress === undefined || progress.cancelling) {
+            return;
+        }
+        this.tableProgress = {...this.tableProgress, [interfaceName]: {...progress, cancelling: true}};
+        this.#endPause[interfaceName]?.();
+    }
+
+    #isCancelling(interfaceName: string): boolean {
+        return this.tableProgress[interfaceName]?.cancelling === true;
+    }
+
+    /** The pause between two routers' reads; cancelling ends it at once. */
+    async #pause(interfaceName: string): Promise<void> {
+        if (this.#pauseMs <= 0 || this.#isCancelling(interfaceName)) {
+            return;
+        }
+        await new Promise<void>((resolve) => {
+            const timer = setTimeout(resolve, this.#pauseMs);
+            this.#endPause[interfaceName] = () => {
+                clearTimeout(timer);
+                resolve();
+            };
+        });
+        this.#endPause[interfaceName] = undefined;
+    }
+
+    /** Shows what has been read so far and keeps it in the browser. */
+    #keep(interfaceName: string, result: InterfaceTables): void {
         this.tables = {...this.tables, [interfaceName]: result};
         try {
             this.#storage?.setItem(this.#storageKey(interfaceName), JSON.stringify(result));
         } catch {
             // a full or refused storage only costs the copy for the next session
-        }
-        if (failed > 0) {
-            this.#notices.push(
-                'warn',
-                `getParamset ${ROUTING_TABLE_PARAMSET}: ${String(failed)} / ${String(targets.length)}`,
-                interfaceName,
-            );
         }
     }
 }

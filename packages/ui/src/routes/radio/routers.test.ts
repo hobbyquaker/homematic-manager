@@ -487,14 +487,68 @@ describe('the routing graph of the radio tab (task 98)', () => {
             expect(screen.getByTestId('routing-read').hasAttribute('disabled')).toBe(false);
         });
         await fireEvent.click(screen.getByTestId('routing-read'));
-        const failures = await waitFor(() => screen.getByTestId('routing-read-failures'));
-        expect(failures.textContent).toContain('Nicht geantwortet: ');
+        await waitFor(() => {
+            expect(screen.getByTestId('routing-read-failures').textContent).toContain('Nicht geantwortet: ');
+        });
+        expect(screen.getByTestId(`routing-router-${PLUG}`).textContent).toContain('keine Antwort');
 
         await fireEvent.click(screen.getByTestId(`node-${PLUG}`));
         const error = await waitFor(() => screen.getByTestId('router-table-error'));
         expect(error.textContent).toContain('nicht in der Zeit geantwortet');
         expect(error.textContent).toContain('etwa 30 Sekunden');
         expect(error.textContent).not.toContain('getParamset');
+    });
+
+    it('names the router being read, shows its state and moves nothing, and cancels', async () => {
+        const transport = new MockTransport({demo: true});
+        const get = transport.handlerFor('paramset.get');
+        let answer: (() => void) | undefined;
+        transport.respond('paramset.get', async (...params) => {
+            if (params[2] === 'ROUTING_TABLE') {
+                await new Promise<void>((resolve) => {
+                    answer = resolve;
+                });
+            }
+            // the second plug routes as well here
+            return params[2] === 'MASTER' ? {ROUTER_MODULE_ENABLED: true} : get(...params);
+        });
+        await mountApp({transport, hash: '#/HmIP-RF/rssi'});
+        await fireEvent.click(await waitFor(() => screen.getByTestId('radio-view-routers')));
+        await fireEvent.click(screen.getByTestId('routers-mode-graph'));
+        const read = screen.getByTestId('routing-read');
+        const cancel = screen.getByTestId('routing-cancel');
+        await waitFor(() => {
+            expect(read.hasAttribute('disabled')).toBe(false);
+            expect(screen.getByTestId(`routing-router-${IDLE}`).dataset['state']).toBe('none');
+        });
+        expect(cancel.hasAttribute('disabled')).toBe(true);
+        const boxes = (): DOMRect[] =>
+            ['routing-read', 'routing-cancel', 'routing-read-status', 'routing-routers', 'routing-graph'].map((id) =>
+                screen.getByTestId(id).getBoundingClientRect(),
+            );
+        const before = boxes();
+
+        await fireEvent.click(read);
+        const status = screen.getByTestId('routing-read-status');
+        expect(status.textContent).toMatch(/Lese 1 von 2: \S/);
+        const states = (): string[] =>
+            [PLUG, IDLE].map((id) => screen.getByTestId(`routing-router-${id}`).dataset['state'] ?? '').sort();
+        expect(states()).toEqual(['now', 'waiting']);
+        expect(boxes()).toEqual(before);
+
+        await fireEvent.click(cancel);
+        expect(status.textContent).toContain('Abgebrochen. Nur die Abfrage von');
+        expect(cancel.hasAttribute('disabled')).toBe(true);
+        expect(read.hasAttribute('disabled')).toBe(true);
+        expect(boxes()).toEqual(before);
+        answer?.();
+        await waitFor(() => {
+            expect(status.textContent).toContain('Nach 1 von 2 Routern abgebrochen');
+        });
+        expect(tableReads(transport)).toBe(1);
+        expect(states()).toEqual(['none', 'read']);
+        expect(boxes()).toEqual(before);
+        expect(read.hasAttribute('disabled')).toBe(false);
     });
 
     it('keeps the last read across a reload, with its time, and reads nothing for it', async () => {
@@ -619,6 +673,8 @@ describe('a router’s table with 150 entries (B-124)', () => {
             `Stehlampe Bibliothek ${radioText(lamp.radio)}`,
             'Access Point Dachboden C00004',
         ]);
+        // the access points have the same mark as on the page
+        expect(within(dialog).getByTestId(`router-node-${HAPS[0]!.address}`).textContent.trim()).toBe('AP');
         // the devices with a name come first
         expect(cells(dialog.querySelectorAll<HTMLElement>('tbody tr')[149]!)[0]).toContain('nicht in der Geräteliste');
     });

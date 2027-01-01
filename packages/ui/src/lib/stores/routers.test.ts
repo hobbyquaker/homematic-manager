@@ -1,3 +1,4 @@
+import type {Paramset} from '@homematic-manager/core';
 import {describe, expect, it} from 'vitest';
 
 import {MockTransport} from '../transport/MockTransport.js';
@@ -12,7 +13,7 @@ import {
 
 import {DevicesStore} from './DevicesStore.svelte.js';
 import {NoticesStore} from './NoticesStore.svelte.js';
-import {RoutersStore} from './RoutersStore.svelte.js';
+import {isOlder, RoutersStore} from './RoutersStore.svelte.js';
 
 /** The demo's plugs: one routes, the other could. An HmIP-BSM has no router module. */
 const PLUG = '0001D709A1B2C3';
@@ -380,6 +381,154 @@ describe('the routing tables (task 98)', () => {
         expect(routers.isReadingTable('HmIP-RF', IDLE)).toBe(false);
         expect(tableReads(transport)).toEqual([IDLE]);
         expect(Object.keys(routers.tablesOf('HmIP-RF')?.tables ?? {}).sort()).toEqual([IDLE, PLUG].sort());
+    });
+});
+
+describe('reading the tables of several routers', () => {
+    const THIRD = '0011D3C9A1B2C3';
+
+    /** Three routers, and a transport whose answers the test gives one by one. */
+    async function three(pauseMs = 0): Promise<{
+        routers: RoutersStore;
+        storage: Storage;
+        asked: () => unknown[];
+        answer: (values?: Paramset) => Promise<void>;
+        refuse: () => Promise<void>;
+    }> {
+        const transport = new MockTransport({demo: true});
+        const notices = new NoticesStore(transport);
+        const devices = new DevicesStore(transport, notices);
+        const storage = new Storage();
+        const routers = new RoutersStore(transport, notices, devices, {storage, pauseMs});
+        await devices.load('HmIP-RF');
+        const on = {capable: true, enabled: true, network: false};
+        routers.entries = {'HmIP-RF': {[PLUG]: on, [IDLE]: on, [THIRD]: on}};
+        const open: {resolve: (values: Paramset) => void; reject: (error: Error) => void}[] = [];
+        transport.respond(
+            'paramset.get',
+            () =>
+                new Promise<Paramset>((resolve, reject) => {
+                    open.push({resolve, reject});
+                }),
+        );
+        const settle = async (): Promise<void> => {
+            await new Promise((resolve) => setTimeout(resolve, 5));
+        };
+        return {
+            routers,
+            storage,
+            asked: () => tableReads(transport),
+            answer: async (values = TABLE) => {
+                open.shift()?.resolve(values);
+                await settle();
+            },
+            refuse: async () => {
+                open.shift()?.reject(new Error('HmIP-RF: getParamset: no answer within 30s'));
+                await settle();
+            },
+        };
+    }
+    const TABLE: Paramset = {
+        DYNAMIC_ROUTE_IP_DESTINATION_ADDRESS_1: '0A0A0A',
+        DYNAMIC_ROUTE_NEXT_HOP_ADDRESS_1: '0A0A0A',
+    };
+
+    it('shows each table as soon as its router has answered, and keeps it in the browser', async () => {
+        const {routers, storage, asked, answer, refuse} = await three();
+        const order = routers.tableTargets('HmIP-RF');
+        expect(order).toHaveLength(3);
+        const reading = routers.readTables('HmIP-RF');
+        await answer();
+        expect(Object.keys(routers.tables['HmIP-RF']?.tables ?? {})).toEqual([order[0]]);
+        expect([...storage.items.values()].join('')).toContain('0A0A0A');
+        expect(routers.tableProgress['HmIP-RF']).toMatchObject({done: 1, total: 3, waiting: order.slice(1)});
+        await refuse();
+        expect(routers.tables['HmIP-RF']?.tables[order[1]!]?.error).toContain('no answer');
+        // one at a time, never two reads on air
+        expect(asked()).toEqual(order);
+        await answer();
+        await reading;
+        expect(routers.isReadingTables('HmIP-RF')).toBe(false);
+        expect(routers.tables['HmIP-RF']?.cancelled).toBeUndefined();
+    });
+
+    it('asks no further router after a cancel, takes the answer on its way and keeps the earlier tables', async () => {
+        const {routers, asked, answer} = await three();
+        const order = routers.tableTargets('HmIP-RF');
+        const first = routers.readTables('HmIP-RF');
+        await answer();
+        await answer();
+        await answer();
+        await first;
+        const before = routers.tables['HmIP-RF']!;
+        expect(order.some((router) => isOlder(before, router))).toBe(false);
+
+        const second = routers.readTables('HmIP-RF');
+        // until its turn comes every router keeps its table, as an older one
+        expect(order.every((router) => isOlder(routers.tables['HmIP-RF']!, router))).toBe(true);
+        routers.cancelTables('HmIP-RF');
+        expect(routers.tableProgress['HmIP-RF']?.cancelling).toBe(true);
+        // still one read on air: no other may begin
+        expect(routers.isReadingTables('HmIP-RF')).toBe(true);
+        await routers.readTables('HmIP-RF', order[2]);
+        await answer({});
+        await second;
+        expect(asked()).toHaveLength(4);
+        const after = routers.tables['HmIP-RF']!;
+        expect(after.cancelled).toEqual({done: 1, total: 3});
+        expect(after.tables[order[0]!]?.entries).toEqual([]);
+        expect(after.tables[order[1]!]?.entries).toHaveLength(1);
+        expect(order.map((router) => isOlder(after, router))).toEqual([false, true, true]);
+
+        // reading one of them alone makes that one current, and the others no older
+        const alone = routers.readTables('HmIP-RF', order[1]);
+        await answer();
+        await alone;
+        expect(order.map((router) => isOlder(routers.tables['HmIP-RF']!, router))).toEqual([false, false, true]);
+    });
+
+    it('ends at once when it is cancelled in the pause between two routers', async () => {
+        const {routers, asked, answer} = await three(60_000);
+        const reading = routers.readTables('HmIP-RF');
+        await answer();
+        expect(asked()).toHaveLength(1);
+        routers.cancelTables('HmIP-RF');
+        await reading;
+        expect(asked()).toHaveLength(1);
+        expect(routers.tables['HmIP-RF']?.cancelled).toEqual({done: 1, total: 3});
+        // a new read starts from the beginning and forgets the cancel
+        const again = routers.readTables('HmIP-RF');
+        expect(routers.tables['HmIP-RF']?.cancelled).toBeUndefined();
+        routers.cancelTables('HmIP-RF');
+        await answer();
+        await again;
+    });
+
+    it('drops the table of a router that has none to read any more, on a full read only', async () => {
+        const {routers, answer} = await three();
+        const order = routers.tableTargets('HmIP-RF');
+        const first = routers.readTables('HmIP-RF');
+        await answer();
+        await answer();
+        await answer();
+        await first;
+        routers.entries = {
+            'HmIP-RF': {
+                ...routers.entries['HmIP-RF'],
+                [order[2]!]: {capable: true, enabled: false, network: false},
+            },
+        };
+        const second = routers.readTables('HmIP-RF');
+        expect(Object.keys(routers.tables['HmIP-RF']?.tables ?? {}).sort()).toEqual(order.slice(0, 2).sort());
+        await answer();
+        await answer();
+        await second;
+    });
+
+    it('has nothing to cancel while nothing is read', async () => {
+        const {routers} = await three();
+        routers.cancelTables('HmIP-RF');
+        expect(routers.tableProgress['HmIP-RF']).toBeUndefined();
     });
 });
 

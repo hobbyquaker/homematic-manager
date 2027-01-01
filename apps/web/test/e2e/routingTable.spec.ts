@@ -26,12 +26,15 @@ const KINDS = {
     'HmIP-RCV-50': {firmware: '1.0.0', master: {}, values: UNREACH},
 } as const;
 
-function simulatorOptions(): Record<string, unknown> {
+/** `routers`: how many routers have a table to read; the other plugs could route and do not. */
+function simulatorOptions(routers: number): Record<string, unknown> {
+    const plugs = DEVICES.filter(({type}) => type === 'HmIP-PSMCO').slice(0, routers - 1);
+    const devices = DEVICES.map((device) => (plugs.includes(device) ? {...device, type: ROUTER.type} : device));
     return {
         devices: {
             rfd: {devices: []},
             hmip: {
-                devices: DEVICES.flatMap(({address, type, radio}) => [
+                devices: devices.flatMap(({address, type, radio}) => [
                     {
                         ADDRESS: address,
                         TYPE: type,
@@ -75,17 +78,26 @@ function simulatorOptions(): Record<string, unknown> {
     };
 }
 
-/** Answers the reads of a routing table; everything else goes to the backend and back. */
-async function answerRoutingTable(page: Page): Promise<void> {
+type Answer = 'table' | 'silent' | 'never';
+
+/** Answers the reads of a routing table, the nth one as told; everything else goes to the backend and back. */
+async function answerRoutingTable(page: Page, answers: readonly Answer[], asked: unknown[]): Promise<void> {
     await page.routeWebSocket(/.*/, (socket) => {
         const server = socket.connectToServer();
         socket.onMessage((message) => {
             const frame = JSON.parse(String(message)) as {id?: number; m?: string; p?: unknown[]};
-            if (frame.m === 'paramset.get' && frame.p?.[2] === 'ROUTING_TABLE') {
-                socket.send(JSON.stringify({t: 'res', id: frame.id, r: ROUTING_TABLE}));
+            if (frame.m !== 'paramset.get' || frame.p?.[2] !== 'ROUTING_TABLE') {
+                server.send(message);
                 return;
             }
-            server.send(message);
+            const answer = answers[asked.length] ?? 'table';
+            asked.push(frame.p[1]);
+            if (answer === 'table') {
+                socket.send(JSON.stringify({t: 'res', id: frame.id, r: ROUTING_TABLE}));
+            } else if (answer === 'silent') {
+                const error = {message: 'HmIP-RF: getParamset: Invalid XML-RPC message', kind: 'connection'};
+                socket.send(JSON.stringify({t: 'err', id: frame.id, e: error}));
+            }
         });
     });
 }
@@ -100,16 +112,22 @@ test.afterEach(async () => {
     await host.close();
 });
 
-async function start(page: Page, language: 'de' | 'en' = 'de'): Promise<void> {
+/** Opens the list of routers; what is returned fills with the routers that are asked for their table. */
+async function start(
+    page: Page,
+    {language = 'de', answers = ['table']}: {language?: 'de' | 'en'; answers?: readonly Answer[]} = {},
+): Promise<unknown[]> {
+    const asked: unknown[] = [];
     host = await startForTest({
         simulator: true,
-        simulatorOptions: simulatorOptions(),
+        simulatorOptions: simulatorOptions(answers.length),
         connection: {rega: true, language},
     });
-    await answerRoutingTable(page);
+    await answerRoutingTable(page, answers, asked);
     await page.goto(`${host.url}#/HmIP-RF/rssi`);
     await page.getByTestId('radio-view-routers').click();
     await expect(page.getByTestId(`routing-table-${ROUTER.address}`)).toBeEnabled();
+    return asked;
 }
 
 test('the dialog lists 150 entries by name, marks the chosen one in the graph and hides what is not verified', async ({
@@ -164,7 +182,7 @@ test('the dialog fits a phone, and its graph zooms within its box', async ({brow
         hasTouch: true,
     });
     const page = await context.newPage();
-    await start(page, 'en');
+    await start(page, {language: 'en'});
     await page.getByTestId(`routing-table-${ROUTER.address}`).click();
     const dialog = page.getByTestId('router-table-dialog');
     await expect(dialog.locator('tbody tr')).toHaveCount(150);
@@ -187,4 +205,47 @@ test('the dialog fits a phone, and its graph zooms within its box', async ({brow
     await expect(page.getByTestId('router-node-3014F711C00A01')).toBeInViewport();
     await page.screenshot({path: testInfo.outputPath('graph-phone.png')});
     await context.close();
+});
+
+test('reading nine routers shows each result at once, names the one being read, and stops on cancel', async ({
+    page,
+}, testInfo) => {
+    const answers: Answer[] = ['table', 'silent', 'never', ...Array<Answer>(6).fill('table')];
+    const asked = await start(page, {answers});
+    await page.getByTestId('routers-mode-graph').click();
+    const status = page.getByTestId('routing-read-status');
+    const routers = page.getByTestId('routing-routers').locator('li');
+    await expect(routers).toHaveCount(9);
+    const top = async (): Promise<number | undefined> => (await page.getByTestId('routing-graph').boundingBox())?.y;
+    const before = await top();
+
+    await page.getByTestId('routing-read').click();
+    // the first table is drawn while the others are still to come
+    await expect(page.getByTestId('routing-routes')).toContainText('Stehlampe Bibliothek');
+    await expect(status).toContainText(/Lese [23] von 9: /);
+    await expect(status).toContainText('Lese 3 von 9: ');
+    await expect.poll(() => asked.length).toBe(3);
+    await expect(page.locator('[data-state="read"]')).toHaveCount(1);
+    await expect(page.locator('[data-state="silent"]')).toHaveCount(1);
+    await expect(page.locator('[data-state="now"]')).toHaveCount(1);
+    await expect(page.locator('[data-state="waiting"]')).toHaveCount(6);
+    await expect(page.getByTestId('routing-read-failures')).toContainText('Nicht geantwortet: ');
+    expect(await top()).toBe(before);
+    await page.screenshot({path: testInfo.outputPath('reading-light.png')});
+    await page.emulateMedia({colorScheme: 'dark'});
+    await page.screenshot({path: testInfo.outputPath('reading-dark.png')});
+
+    // by keyboard: it is the next stop after the disabled button
+    await page.getByTestId('routing-cancel').focus();
+    await page.keyboard.press('Enter');
+    await expect(status).toContainText('Abgebrochen. Nur die Abfrage von');
+    await expect(page.getByTestId('routing-cancel')).toBeDisabled();
+    expect(await top()).toBe(before);
+    await page.setViewportSize({width: 390, height: 844});
+    const box = await page.getByTestId('routing-cancel').boundingBox();
+    expect((box?.x ?? 0) + (box?.width ?? 999)).toBeLessThanOrEqual(390);
+    await page.screenshot({path: testInfo.outputPath('reading-dark-phone.png')});
+    // longer than the pause between two routers: nobody else is asked
+    await page.waitForTimeout(2500);
+    expect(asked).toHaveLength(3);
 });

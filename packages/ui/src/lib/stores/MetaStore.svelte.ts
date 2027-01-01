@@ -207,6 +207,11 @@ export class MetaStore {
         return this.lookup.parameter(param, channelType);
     }
 
+    /** The label of a parameter of a MASTER paramset: a contact's positions are named by its description (hdc B-31). */
+    masterParameterLabel(param: string, channelType: string | undefined, description: ParamsetDescription): string {
+        return this.lookup.masterParameter(param, channelType, description);
+    }
+
     parameterHelp(param: string, channelType?: string): string | undefined {
         return this.lookup.parameterHelp(param, channelType);
     }

@@ -61,6 +61,7 @@ export interface ParamsetView {
     readonly simpleMode: boolean;
     /** The simple view is what is drawn. */
     readonly easy: boolean;
+    readonly description: ParamsetDescription | undefined;
     readonly fields: FormField[];
     readonly shownFields: FormField[];
     readonly textFields: FormField[];
@@ -315,6 +316,9 @@ export function createParamsetView(input: ParamsetViewInput): ParamsetView {
         },
         get easy() {
             return easy;
+        },
+        get description() {
+            return input.description;
         },
         get fields() {
             return fields;

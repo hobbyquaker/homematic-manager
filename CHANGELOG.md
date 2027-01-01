@@ -20,6 +20,14 @@ Versions before 3.0 are in the [releases](https://github.com/hobbyquaker/homemat
 
 ### Fixed
 
+- **The labels of a contact's two positions were swapped** in the simple view of HM-Sec-SC, HM-Sec-SC-2 and HM-SCI-3-FM,
+  in German and English: "Message in position open" stood at the closed position and the reverse. They should be right
+  now. Only the labels were wrong, the values read and written always belonged to the parameter. Whoever changed these
+  two settings by their label should check them. Every version since 3.0.0 has the swapped labels, the stable 4.0.x
+  included. In the expert view the same should be fixed for HmIP contacts (HmIP-SWDO, HmIP-SWDM, HmIP-SRH, HmIP-FCI,
+  HmIP-DRSI) and the HM-Sec-SCo.
+- The simple view of BidCos contacts also shows the message delay, the transmission attempts and, where the device has
+  it, the LED time, as the CCU does.
 - **Radio > Routers: a router that does not answer should be named as such.** The page spoke of up to two minutes for
   reading a routing table, but every system ends the read after about 30 seconds, and the page then could show
   "Invalid XML-RPC message". It should now name the 30 seconds and say that the router did not answer in time.

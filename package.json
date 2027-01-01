@@ -59,6 +59,6 @@
     "vitest": "^5.0.0"
   },
   "dependencies": {
-    "homematic-device-config": "^0.4.0"
+    "homematic-device-config": "^0.4.1"
   }
 }

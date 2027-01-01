@@ -76,7 +76,7 @@
     }
 
     function labelOf(field: FormField): string {
-        return stores.meta.parameterLabel(field.name, form.channelType);
+        return stores.meta.masterParameterLabel(field.name, form.channelType, form.description ?? {});
     }
 
     function helpOf(field: FormField): string | undefined {

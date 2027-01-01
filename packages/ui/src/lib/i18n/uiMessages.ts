@@ -113,6 +113,7 @@ export const UI_MESSAGES: MessageCatalogue = {
     'New smoke group': {de: 'Neue Rauchmeldergruppe', en: 'New smoke group'},
     // Task 64: the MASTER dialog's button to the channel's own button, a link profile of the channel with itself
     'Internal key…': {de: 'Interne Taste…', en: 'Internal key…'},
+    'Internal key': {de: 'Interne Taste', en: 'Internal key'},
     // B-64: under the inbox button of the pairing dialog
     'The names reach the CCU once the device is confirmed in the ReGa inbox.': {
         de: 'Die Namen kommen auf der CCU an, sobald das Gerät im ReGa-Posteingang bestätigt ist.',
@@ -596,6 +597,40 @@ export const UI_MESSAGES: MessageCatalogue = {
     // The paramset editor.
     'SERVICE Paramset': {de: 'SERVICE Parametersatz', en: 'SERVICE Paramset'},
     Preview: {de: 'Vorschau', en: 'Preview'},
+    // Task 150: the MASTER paramsets of a device and all its channels in one dialog.
+    'All MASTER': {de: 'Alle MASTER', en: 'All MASTER'},
+    'The MASTER paramsets of the device and all its channels in one dialog': {
+        de: 'Die MASTER Paramsets des Geräts und aller Kanäle in einem Dialog',
+        en: 'The MASTER paramsets of the device and all its channels in one dialog',
+    },
+    'Like channel {n}': {de: 'Wie Kanal {n}', en: 'Like channel {n}'},
+    'Takes over the values of {address}; nothing is written before the preview': {
+        de: 'Übernimmt die Werte von {address}; geschrieben wird erst nach der Vorschau',
+        en: 'Takes over the values of {address}; nothing is written before the preview',
+    },
+    '{count} changed': {de: '{count} geändert', en: '{count} changed'},
+    'No changes': {de: 'Keine Änderungen', en: 'No changes'},
+    'Discard changes': {de: 'Änderungen verwerfen', en: 'Discard changes'},
+    written: {de: 'geschrieben', en: 'written'},
+    'not written': {de: 'nicht geschrieben', en: 'not written'},
+    'No answer from the interface': {
+        de: 'Keine Antwort der Schnittstelle',
+        en: 'No answer from the interface',
+    },
+    'Writing {done} of {total}…': {de: 'Schreibe {done} von {total}…', en: 'Writing {done} of {total}…'},
+    'Read again': {de: 'Erneut lesen', en: 'Read again'},
+    'The MASTER paramset could not be read: {error}': {
+        de: 'Das MASTER Paramset konnte nicht gelesen werden: {error}',
+        en: 'The MASTER paramset could not be read: {error}',
+    },
+    '{count} parameters, in the expert view only': {
+        de: '{count} Parameter, nur in der Expertenansicht',
+        en: {
+            one: '{count} parameter, in the expert view only',
+            other: '{count} parameters, in the expert view only',
+        },
+    },
+    'In the dialog of this address:': {de: 'Im Dialog dieser Adresse:', en: 'In the dialog of this address:'},
     Write: {de: 'Schreiben', en: 'Write'},
     Parameter: {de: 'Parameter', en: 'Parameter'},
     'Current value': {de: 'Aktueller Wert', en: 'Current value'},

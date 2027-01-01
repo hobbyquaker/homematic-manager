@@ -75,13 +75,13 @@ export const SERVICE_MARKS_COLUMN_WIDTH = 84;
 
 /**
  * The width the PARAMSETS column is designed with, and the narrowest it is drawn or dragged (B-35,
- * #157): the widest set of buttons a row offers after B-33, MASTER and SERVICE on a device. With
- * the cell's padding they measure 129.7 px in Chromium with the system-ui fallback font (MASTER and
+ * #157): the widest set of buttons a row offers, MASTER, "Alle MASTER" and SERVICE on a device. With
+ * the cell's padding they measure @@ px in Chromium with the system-ui fallback font (MASTER and
  * VALUES on a channel 125.2 px); the rest is room for other platforms' fonts. The column was fixed
  * at this width, because a squeezed one put VALUES under the next cell (task 25), and so it could
  * not be dragged at all.
  */
-export const PARAMSETS_COLUMN_WIDTH = 150;
+export const PARAMSETS_COLUMN_WIDTH = 230;
 
 /**
  * The width the FIRMWARE column is designed with, and the narrowest it is drawn or dragged (B-93): a
@@ -204,6 +204,37 @@ export function offeredParamsets(
         }
     }
     return {names, pending};
+}
+
+/**
+ * Whether a device row offers "All MASTER", the one dialog for the device and all its channels: at least one channel
+ * lists a MASTER paramset that has parameters. The channels are asked about in order and only up to the first that
+ * has, so a row costs one description as a rule. `radioModule` has no settings, as in {@link offeredParamsets}; a
+ * description that failed does not count against the button, the dialog reports it.
+ */
+export function offersAllMaster(
+    channels: readonly DeviceDescription[],
+    contentOf: (channel: DeviceDescription) => ParamsetContent | undefined,
+    radioModule = false,
+): {offered: boolean; pending: boolean} {
+    if (radioModule) {
+        return {offered: false, pending: false};
+    }
+    let failed = false;
+    for (const channel of channels) {
+        if (asStringList(channel.PARAMSETS)?.includes('MASTER') !== true) {
+            continue;
+        }
+        const content = contentOf(channel);
+        if (content === undefined) {
+            return {offered: false, pending: true};
+        }
+        if (content === 'parameters') {
+            return {offered: true, pending: false};
+        }
+        failed ||= content === 'failed';
+    }
+    return {offered: failed, pending: false};
 }
 
 /** Is `devices.repairConfig` worth offering for this service message on this interface? */

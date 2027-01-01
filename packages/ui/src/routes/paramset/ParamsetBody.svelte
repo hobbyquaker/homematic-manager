@@ -42,6 +42,8 @@
         rows?: Snippet | undefined;
         /** Unique on the page: two addresses' forms stand in one dialog. */
         idPrefix?: string;
+        /** Mark the changed parameters in the simple view too, not only in the raw rows. */
+        markChanged?: boolean;
         /** The rows are in the page but not shown (the routing table has a picture of its own). */
         hideRows?: boolean;
     }
@@ -58,6 +60,7 @@
         middle = undefined,
         rows = undefined,
         idPrefix = 'paramset',
+        markChanged = false,
         hideRows = false,
     }: Props = $props();
 
@@ -125,6 +128,7 @@
                     onchange={(writes) => onchange(easyForm.stored(writes))}
                     idPrefix={`${idPrefix}-easy`}
                     showIds
+                    changed={markChanged ? Object.keys(edited) : undefined}
                 />
             {/if}
         </div>

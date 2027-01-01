@@ -1,6 +1,11 @@
 import type {Paramset, ParamsetDescription, PowerThresholdScale, SimpleGroup, Writes} from '@homematic-manager/core';
 import {fromScaledDisplay, powerThresholdScale, toScaledDisplay} from '@homematic-manager/core';
 
+/** The names as a set nobody changes afterwards: a new one is computed instead, so it needs no reactivity of its own. */
+export function paramSet(names: Iterable<string>): ReadonlySet<string> {
+    return new Set(names);
+}
+
 /** The simple view's groups with the values and the description they are drawn from, and the way back. */
 export interface ScaledForm {
     readonly groups: SimpleGroup[];

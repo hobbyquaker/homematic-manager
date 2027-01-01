@@ -18,7 +18,7 @@ import {
 import {getStores} from '../../lib/stores/context.js';
 import {changedModeParameters, modeBlockingPeers, modeParameters} from '../../lib/util/channelModeLinks.js';
 import {formFields, type FormField} from '../../lib/util/paramsetForm.js';
-import {withPowerScale, type ScaledForm} from './simpleView.js';
+import {paramSet, withPowerScale, type ScaledForm} from './simpleView.js';
 
 /**
  * What a paramset's form is computed from. The owner passes an object of getters, so each derived value and each
@@ -139,7 +139,7 @@ export function createParamsetView(input: ParamsetViewInput): ParamsetView {
             : [],
     );
     // the expert view of task 63 shows every parameter raw, the ones an editor covers as well
-    const covered = $derived(input.showCovered || input.expertView ? new Set<string>() : coveredParameters(editors));
+    const covered = $derived(input.showCovered || input.expertView ? paramSet([]) : coveredParameters(editors));
     const shownFields = $derived(
         fields.filter((field) => (input.showHidden || field.visible) && !covered.has(field.name)),
     );
@@ -154,12 +154,12 @@ export function createParamsetView(input: ParamsetViewInput): ParamsetView {
     const easy = $derived(simpleMode && !input.expertView);
     /** Every parameter a field of the simple view reads or writes. */
     const simpleParams = $derived(
-        new Set((simpleView?.groups ?? []).flatMap((group) => group.fields.flatMap((field) => field.params))),
+        paramSet((simpleView?.groups ?? []).flatMap((group) => group.fields.flatMap((field) => field.params))),
     );
-    const easyParams = $derived(input.expertView && simpleMode ? simpleParams : new Set<string>());
+    const easyParams = $derived(input.expertView && simpleMode ? simpleParams : paramSet([]));
     /** The parameters the CCU's form keeps to its expert users; they are in the expert view here. */
     const formExpertParams = $derived(
-        new Set((simpleView?.expert ?? []).filter((entry) => entry.reason === 'expert').map((entry) => entry.param)),
+        paramSet((simpleView?.expert ?? []).filter((entry) => entry.reason === 'expert').map((entry) => entry.param)),
     );
     /**
      * The device editors of task 10 in the easy mode: beside the CCU's form they draw only what the form has not. The
@@ -181,7 +181,7 @@ export function createParamsetView(input: ParamsetViewInput): ParamsetView {
      */
     const textFields = $derived(easy ? fields.filter((field) => field.text !== undefined && field.visible) : []);
     const editorCovered = $derived(
-        new Set([...coveredParameters(shownEditors), ...textFields.map((field) => field.name)]),
+        paramSet([...coveredParameters(shownEditors), ...textFields.map((field) => field.name)]),
     );
     /**
      * The simple view's groups as the form draws them: without the fields an editor above draws (the generic view of a

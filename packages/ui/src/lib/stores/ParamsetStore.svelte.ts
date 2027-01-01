@@ -15,6 +15,8 @@ import {
 import type {ParamsetContent} from '../util/deviceGrid.js';
 import {serviceMessageParameters} from '../util/paramsetForm.js';
 
+import {toApiRequestError} from '../transport/error.js';
+
 import type {NoticesStore} from './NoticesStore.svelte.js';
 import {readSuppressed, writeSuppressed} from './suppression.js';
 
@@ -216,6 +218,35 @@ export class ParamsetStore {
             return {description, values: values ?? {}};
         } finally {
             this.loading = false;
+        }
+    }
+
+    /**
+     * Description and values of one of several addresses that are read one after another: a failure is the answer, not
+     * a notice, so the address that failed can say so in its own place. The values of an empty description are not
+     * asked for.
+     */
+    async openQuietly(
+        interfaceName: string,
+        address: string,
+        paramset: string,
+    ): Promise<{description: ParamsetDescription; values: Paramset} | {error: string}> {
+        const cacheKey = key(interfaceName, address, paramset);
+        try {
+            let description = this.descriptions[cacheKey];
+            if (!description) {
+                description = await this.#transport.request('paramset.description', interfaceName, address, paramset);
+                this.descriptions = {...this.descriptions, [cacheKey]: description};
+            }
+            if (Object.keys(description).length === 0) {
+                return {description, values: {}};
+            }
+            return {
+                description,
+                values: await this.#transport.request('paramset.get', interfaceName, address, paramset),
+            };
+        } catch (error) {
+            return {error: toApiRequestError(error).message};
         }
     }
 

@@ -41,6 +41,14 @@
     const stores = getStores();
     const t = stores.i18n.t;
 
+    /** Whose parameter a row is, where the preview is of several addresses; it makes the row's test id too. */
+    function rowId(entry: {param: string; side?: string; address?: string}): string {
+        if (entry.address !== undefined) return `${entry.address}-${entry.param}`;
+        return entry.side === 'sender' ? `sender-${entry.param}` : entry.param;
+    }
+    const readBackAddressed = $derived(readBack.some((entry) => entry.address !== undefined));
+    const addressed = $derived(preview?.entries.some((entry) => entry.address !== undefined) === true);
+
     const nothing = $derived(preview === undefined || preview.entries.length === 0);
 
     /**
@@ -102,15 +110,16 @@
         {:else}
             <table class="hmm-preview-table">
                 <thead>
-                    <tr><th>{t('Parameter')}</th><th>{t('Current value')}</th><th>{t('New value')}</th></tr>
+                    <tr
+                        >{#if addressed}<th>ADDRESS</th>{/if}<th>{t('Parameter')}</th><th>{t('Current value')}</th><th
+                            >{t('New value')}</th
+                        ></tr
+                    >
                 </thead>
                 <tbody>
-                    {#each preview.entries as entry (`${entry.side ?? ''}:${entry.param}`)}
-                        <tr
-                            data-testid={entry.side === 'sender'
-                                ? `preview-sender-${entry.param}`
-                                : `preview-${entry.param}`}
-                        >
+                    {#each preview.entries as entry (`${entry.address ?? entry.side ?? ''}|${entry.param}`)}
+                        <tr data-testid={`preview-${rowId(entry)}`}>
+                            {#if entry.address !== undefined}<td class="hmm-mono">{entry.address}</td>{/if}
                             <td class="hmm-mono"
                                 >{entry.param}{#if entry.side}<span class="hmm-preview-side"
                                         >{entry.side === 'sender' ? t('Sender') : t('Receiver')}</span
@@ -134,8 +143,10 @@
 
         {#if preview.problems.length > 0}
             <ul class="hmm-preview-problems" data-testid="preview-problems">
-                {#each preview.problems as problem (`${problem.param}-${problem.code}`)}
-                    <li>{problem.param}: {problem.message}</li>
+                {#each preview.problems as problem (`${problem.address ?? ''}|${problem.param}-${problem.code}`)}
+                    <li>
+                        {problem.address === undefined ? '' : `${problem.address} `}{problem.param}: {problem.message}
+                    </li>
                 {/each}
             </ul>
         {/if}
@@ -143,16 +154,16 @@
         {#if readBack.length > 0}
             <table class="hmm-preview-table" data-testid="preview-readback">
                 <thead>
-                    <tr><th>{t('Parameter')}</th><th>{t('What was sent')}</th><th>{t('Read back')}</th></tr>
+                    <tr
+                        >{#if readBackAddressed}<th>ADDRESS</th>{/if}<th>{t('Parameter')}</th><th
+                            >{t('What was sent')}</th
+                        ><th>{t('Read back')}</th></tr
+                    >
                 </thead>
                 <tbody>
-                    {#each readBack as entry (`${entry.side ?? ''}:${entry.param}`)}
-                        <tr
-                            class:hmm-preview-differs={entry.differs}
-                            data-testid={entry.side === 'sender'
-                                ? `readback-sender-${entry.param}`
-                                : `readback-${entry.param}`}
-                        >
+                    {#each readBack as entry (`${entry.address ?? entry.side ?? ''}|${entry.param}`)}
+                        <tr class:hmm-preview-differs={entry.differs} data-testid={`readback-${rowId(entry)}`}>
+                            {#if entry.address !== undefined}<td class="hmm-mono">{entry.address}</td>{/if}
                             <td class="hmm-mono"
                                 >{entry.param}{#if entry.side}<span class="hmm-preview-side"
                                         >{entry.side === 'sender' ? t('Sender') : t('Receiver')}</span

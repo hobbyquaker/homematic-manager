@@ -182,6 +182,8 @@ export interface PreviewEntry {
     readonly to: string;
     /** B-87: which end of a link the parameter belongs to; absent for a channel's own paramset. */
     readonly side?: LinkSide;
+    /** Whose parameter it is, in the preview of several addresses; absent where there is one. */
+    readonly address?: string;
 }
 
 /** The two ends of a direct link, each with its own LINK paramset. */
@@ -195,7 +197,7 @@ export interface WritePreview {
     /** Exactly the `putParamset` payload; empty means "nothing to do, do not call at all". */
     readonly values: ParamsetWrite;
     readonly skipped: readonly SkippedParameter[];
-    readonly problems: readonly ValidationProblem[];
+    readonly problems: readonly (ValidationProblem & {readonly address?: string})[];
     /**
      * The exact calls, one line each, where the write is not a `putParamset` at all - task 26's
      * `suppressServiceMessages`. Absent for a paramset write, whose one call the preview prints
@@ -236,6 +238,49 @@ export function buildPreview(
         values: diff.values,
         skipped: diff.skipped,
         problems: diff.problems,
+    };
+}
+
+/** One address of {@link buildMasterPreview}: what it holds, what the user changed and its description. */
+export interface MasterEdit {
+    readonly address: string;
+    readonly original: Paramset;
+    readonly edited: Readonly<Record<string, unknown>>;
+    readonly description: ParamsetDescription;
+}
+
+/** What one address gets: the changed-only payload, and the edits it was made from. */
+export interface MasterPart {
+    readonly address: string;
+    readonly edited: Readonly<Record<string, unknown>>;
+    readonly preview: WritePreview;
+}
+
+/** The preview of several addresses' MASTER paramsets, with each address's own payload in `parts`. */
+export interface MasterPreview extends WritePreview {
+    readonly parts: readonly MasterPart[];
+}
+
+/**
+ * The write of several addresses' MASTER paramsets: one `putParamset` per address that has a change, in the order
+ * given, each with its changed parameters only. An address without one is not in it at all; one whose edits are all
+ * invalid makes no call and has its problems in the list.
+ */
+export function buildMasterPreview(edits: readonly MasterEdit[], interfaceName: string): MasterPreview {
+    const all = edits.map(({address, original, edited, description}) => ({
+        address,
+        edited,
+        preview: buildPreview(original, edited, description, {interfaceName, targets: [address]}),
+    }));
+    const parts = all.filter((part) => part.preview.entries.length > 0);
+    return {
+        targets: parts.map((part) => part.address),
+        entries: parts.flatMap(({address, preview}) => preview.entries.map((entry) => ({...entry, address}))),
+        values: {},
+        skipped: all.flatMap((part) => part.preview.skipped),
+        problems: all.flatMap(({address, preview}) => preview.problems.map((problem) => ({...problem, address}))),
+        calls: parts.map(({address, preview}) => `putParamset(${address}, MASTER, ${JSON.stringify(preview.values)})`),
+        parts,
     };
 }
 
@@ -366,6 +411,8 @@ export interface ReadBackEntry {
     readonly differs: boolean;
     /** B-87: which end of a link the parameter was written to. */
     readonly side?: LinkSide;
+    /** Whose parameter it is, in the read-back of several addresses; absent where there is one. */
+    readonly address?: string;
 }
 
 /**

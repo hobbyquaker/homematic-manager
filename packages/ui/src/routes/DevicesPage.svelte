@@ -44,6 +44,7 @@
         FIRMWARE_COLUMN_WIDTH,
         firmwareCell,
         offeredParamsets,
+        offersAllMaster,
         offersRepair,
         PARAMSETS_COLUMN_WIDTH,
         SERVICE_MARKS_COLUMN_WIDTH,
@@ -66,6 +67,7 @@
     import AddLinkDialog from './links/AddLinkDialog.svelte';
     import SmokeGroupDialog from './devices/SmokeGroupDialog.svelte';
     import TeamDialog from './devices/TeamDialog.svelte';
+    import AllMasterDialog from './paramset/AllMasterDialog.svelte';
     import ParamsetDialog from './paramset/ParamsetDialog.svelte';
 
     import AddDeviceDialog from './devices/AddDeviceDialog.svelte';
@@ -106,6 +108,9 @@
     let paramsetOpen = $state(false);
     let paramsetAddress = $state('');
     let paramsetName = $state('MASTER');
+    /** Task 150: the MASTER paramsets of a device and all its channels. */
+    let allMasterOpen = $state(false);
+    let allMasterAddress = $state('');
 
     /** Task 25: the assign dialog for the selection. */
     let assignOpen = $state(false);
@@ -698,6 +703,23 @@
         );
     }
 
+    /** Task 150: does this device row offer "All MASTER"? Never a channel, nor a smoke group's own row. */
+    function allMasterOf(row: DeviceDescription): {offered: boolean; pending: boolean} {
+        if (!isDeviceAddress(row.ADDRESS) || isChannelDescription(row) || isSmokeGroupAddress(row.ADDRESS)) {
+            return {offered: false, pending: false};
+        }
+        return offersAllMaster(
+            stores.devices.channels(interfaceName, row.ADDRESS),
+            (channel) => stores.paramsets.contentOf(interfaceName, channel, 'MASTER', row),
+            index?.isRadioModule(row.ADDRESS) ?? false,
+        );
+    }
+
+    function openAllMaster(address: string): void {
+        allMasterAddress = address;
+        allMasterOpen = true;
+    }
+
     /** #25: what a channel may be in a link, from its roles - the same rule the Links tab uses. */
     function linkRolesOf(address: string): {canSend: boolean; canReceive: boolean; links: number} {
         const channel = index?.get(address);
@@ -905,9 +927,20 @@
     /** B-33: one entry per paramset the row offers, the same set as its buttons. */
     const menuParamsets = $derived.by((): ContextMenuItem[] => {
         const row = index?.get(menuAddress);
-        return row === undefined
-            ? []
-            : paramsetsOf(row).names.map((name) => ({id: `paramset:${name}`, label: t(`${name} Paramset`)}));
+        if (row === undefined) {
+            return [];
+        }
+        const entries = paramsetsOf(row).names.map((name) => ({
+            id: `paramset:${name}`,
+            label: t(`${name} Paramset`),
+        }));
+        // beside MASTER, as in the row; first where the device has no MASTER of its own
+        return allMasterOf(row).offered
+            ? entries.toSpliced(entries[0]?.id === 'paramset:MASTER' ? 1 : 0, 0, {
+                  id: 'allMaster',
+                  label: t('All MASTER'),
+              })
+            : entries;
     });
 
     /**
@@ -1015,6 +1048,9 @@
             return;
         }
         switch (id) {
+            case 'allMaster':
+                openAllMaster(address);
+                break;
             case 'link:sender':
                 linkSenders = [address];
                 linkReceivers = [];
@@ -1343,8 +1379,22 @@
                          page. The backend shapes it too; this is the second lock on the same door.
                          B-33: busy while a listed paramset's description is still being asked for. -->
                     {@const offered = paramsetsOf(row)}
-                    <span data-testid={`paramsets-${row.ADDRESS}`} aria-busy={offered.pending}>
-                        {#each offered.names as name (name)}
+                    {@const all = allMasterOf(row)}
+                    {#snippet allMasterButton()}
+                        <button
+                            type="button"
+                            class="hmm-inline-button"
+                            data-testid={`all-master-${row.ADDRESS}`}
+                            title={t('The MASTER paramsets of the device and all its channels in one dialog')}
+                            onclick={(event) => {
+                                event.stopPropagation();
+                                openAllMaster(row.ADDRESS);
+                            }}>{t('All MASTER')}</button
+                        >
+                    {/snippet}
+                    <span data-testid={`paramsets-${row.ADDRESS}`} aria-busy={offered.pending || all.pending}>
+                        {#if all.offered && offered.names[0] !== 'MASTER'}{@render allMasterButton()}{/if}
+                        {#each offered.names as name, position (name)}
                             <button
                                 type="button"
                                 class="hmm-inline-button"
@@ -1354,6 +1404,7 @@
                                     openParamset(row.ADDRESS, name);
                                 }}>{name}</button
                             >
+                            {#if all.offered && position === 0 && name === 'MASTER'}{@render allMasterButton()}{/if}
                         {/each}
                     </span>
                 {:else if column.key === 'AES_ACTIVE'}
@@ -1412,6 +1463,7 @@
     canRename={renamable(assignAddress)}
 />
 <ParamsetDialog bind:open={paramsetOpen} {interfaceName} address={paramsetAddress} paramset={paramsetName} />
+<AllMasterDialog bind:open={allMasterOpen} {interfaceName} address={allMasterAddress} />
 
 <style>
     .hmm-page {

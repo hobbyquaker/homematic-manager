@@ -110,6 +110,33 @@ describe('MetaStore', () => {
         expect(meta.lookup.languages).toEqual(['en', 'de']);
     });
 
+    // B-121: every view reads the texts from here, the simple view's engine as well
+    it('gives the help texts without markup, and leaves what only looks like it', async () => {
+        const transport = new MockTransport();
+        const help = {
+            BOLD: '<b>Sendet</b> zyklisch<br/>den <i class="x">Status</i>.<p>Ende</p>',
+            SCREENS: 'Die Symbole **<** und **>** (< 15%, a > b)\n\nZwei',
+        };
+        transport.respond('data.file', (path) =>
+            path === 'data/translations/de.json'
+                ? {
+                      language: 'de',
+                      channelTypes: {},
+                      deviceModels: {},
+                      parameters: {},
+                      parameterValues: {},
+                      parameterHelp: help,
+                      uiLabels: {},
+                  }
+                : undefined,
+        );
+        const meta = new MetaStore(transport);
+        await meta.setLanguage('de');
+        expect(meta.parameterHelp('BOLD')).toBe('Sendet zyklisch\nden Status.\nEnde');
+        expect(meta.parameterHelp('SCREENS')).toBe(help.SCREENS);
+        expect((await meta.source.translations('de'))?.parameterHelp['BOLD']).not.toContain('<');
+    });
+
     it('falls back to the CCU identifiers when there is no data at all', async () => {
         const transport = new MockTransport();
         transport.fail('data.file', 'no readable roots');

@@ -16,6 +16,16 @@ import type {
 } from '@homematic-manager/core';
 import {DATA_FILES} from '@homematic-manager/core';
 
+/** Only what is a tag: "the symbols < and >" and "(< 15%)" are text. */
+const BREAK_TAG = /<\/?(?:br|p|div|li|ul|ol)(?:\s[^<>]*)?\/?>/gi;
+const TAG = /<\/?[a-z][a-z0-9]*(?:\s[^<>]*)?\/?>/gi;
+
+function withoutMarkup(texts: Readonly<Record<string, string>>): Record<string, string> {
+    return Object.fromEntries(
+        Object.entries(texts).map(([key, text]) => [key, text.replace(BREAK_TAG, '\n').replace(TAG, '').trim()]),
+    );
+}
+
 /**
  * The device metadata of task 9, read through the one method the contract has for files.
  *
@@ -27,6 +37,7 @@ import {DATA_FILES} from '@homematic-manager/core';
 export class TransportDataSource implements DataSource {
     readonly #transport: Transport;
     readonly #cache = new Map<string, Promise<unknown>>();
+    readonly #translations: Partial<Record<Language, Promise<Translations | undefined>>> = {};
 
     constructor(transport: Transport) {
         this.#transport = transport;
@@ -70,8 +81,12 @@ export class TransportDataSource implements DataSource {
         return (await this.#file<CrossValidationRule[]>(DATA_FILES.crossValidations)) ?? [];
     }
 
+    /** With the help texts as plain text: every view shows them as they are (B-121). */
     translations(language: Language): Promise<Translations | undefined> {
-        return this.#file<Translations>(DATA_FILES.translations(language));
+        this.#translations[language] ??= this.#file<Translations>(DATA_FILES.translations(language)).then((found) =>
+            found?.parameterHelp === undefined ? found : {...found, parameterHelp: withoutMarkup(found.parameterHelp)},
+        );
+        return this.#translations[language];
     }
 
     async deviceIcons(): Promise<DeviceIcons> {

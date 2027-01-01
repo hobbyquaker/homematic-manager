@@ -23,7 +23,7 @@
         /** The value as the device stores it - not the displayed one. */
         value: unknown;
         label: string;
-        /** Help text of the CCU's own string table, already stripped of its markup. */
+        /** Help text of the CCU's own string table, plain text. */
         help?: string | undefined;
         /** Translates one enum name. */
         valueLabel?: ((value: string) => string) | undefined;

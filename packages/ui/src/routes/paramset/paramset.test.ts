@@ -360,6 +360,16 @@ describe('the paramset dialog', () => {
         });
     });
 
+    // B-121: the CCU's form takes the help text from the engine, not from the row of the expert view
+    it("shows a help text without its markup in the CCU's form as well", async () => {
+        await openMaster();
+        await fireEvent.click(screen.getByTestId('paramset-expert'));
+        const form = await screen.findByTestId('paramset-easy-form');
+        const field = await waitFor(() => simpleField('param:LOGGING', form));
+        expect(field.textContent).toContain('Sendet zyklisch den Status.');
+        expect(field.textContent).not.toContain('<b>');
+    });
+
     it('translates the label, the enum values and the help text of the CCU string table', async () => {
         await openMaster();
         const row = await waitFor(() => {

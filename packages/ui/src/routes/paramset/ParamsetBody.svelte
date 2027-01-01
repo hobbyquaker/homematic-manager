@@ -79,15 +79,8 @@
         return stores.meta.parameterLabel(field.name, form.channelType);
     }
 
-    /** The CCU's help texts carry a little markup; the dialog shows them as plain text. */
     function helpOf(field: FormField): string | undefined {
-        const help = stores.meta.parameterHelp(field.name, form.channelType);
-        return help === undefined
-            ? undefined
-            : help
-                  .replace(/<[^>]*>/g, ' ')
-                  .replace(/\s+/g, ' ')
-                  .trim();
+        return stores.meta.parameterHelp(field.name, form.channelType);
     }
 </script>
 

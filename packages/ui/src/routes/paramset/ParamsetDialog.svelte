@@ -1,23 +1,6 @@
 <script lang="ts">
-    import type {
-        MasterChannel,
-        MasterView,
-        Paramset,
-        ParamsetDescription,
-        ParamsetValue,
-        SimpleParamsetView,
-        ValueState,
-        WriteResult,
-    } from '@homematic-manager/core';
-    import {
-        coveredParameters,
-        detectDeviceEditors,
-        editorsBesideForm,
-        editorContext as buildEditorContext,
-        multiApplyEligibility,
-    } from '@homematic-manager/core';
-    import DeviceEditors from 'homematic-device-config/svelte/editors/DeviceEditors';
-    import ParameterForm from 'homematic-device-config/svelte/ParameterForm';
+    import type {Paramset, ParamsetDescription, ParamsetValue, ValueState, WriteResult} from '@homematic-manager/core';
+    import {multiApplyEligibility} from '@homematic-manager/core';
     import {untrack} from 'svelte';
 
     import Dialog from 'occulite-ui/components/Dialog';
@@ -36,11 +19,9 @@
         type MeasuredOutcome,
     } from '../../lib/util/blindAutoCalibration.js';
     import {offersManualCalibration} from '../../lib/util/shutterManualCalibration.js';
-    import {changedModeParameters, modeBlockingPeers, modeParameters} from '../../lib/util/channelModeLinks.js';
     import {
         buildPreview,
         buildSuppressPreview,
-        formFields,
         readBack as computeReadBack,
         serviceMessageParameters,
         type FormField,
@@ -50,12 +31,12 @@
 
     import LinkParamsetDialog from '../links/LinkParamsetDialog.svelte';
     import BlindAutoCalibration from './BlindAutoCalibration.svelte';
-    import ParameterRow from './ParameterRow.svelte';
+    import ParamsetBody from './ParamsetBody.svelte';
     import RoutingTable from './RoutingTable.svelte';
     import ShutterManualCalibration from './ShutterManualCalibration.svelte';
     import SuppressRow from './SuppressRow.svelte';
     import WritePreviewDialog from './WritePreviewDialog.svelte';
-    import {withPowerScale} from './simpleView.js';
+    import {createParamsetView} from './paramsetView.svelte.js';
 
     interface Props {
         open?: boolean;
@@ -77,17 +58,10 @@
     /** Task 82: the state store's times of the VALUES, on a remote openccu-lite connection; `{}` elsewhere. */
     let valueStates = $state<Record<string, ValueState>>({});
     let edited = $state<Record<string, unknown>>({});
-    let view = $state<MasterView | undefined>(undefined);
     /** Task 64: the MASTER form the paramset id names (`getParamsetId`), `''` for the channel type's. */
     let formId = $state('');
     /** What `getParamsetId` answered, `''` for nothing; the simple view resolves the form from it itself. */
     let paramsetIdAnswer = $state('');
-    /**
-     * Task 135: homematic-device-config's simple view of a MASTER paramset - the CCU's form for this channel, else its
-     * visible parameters that have a word in the string table, else "no parameters". `undefined` while it is computed
-     * and for any other paramset.
-     */
-    let simpleView = $state<SimpleParamsetView | undefined>(undefined);
     /** Task 64: the channel's internal key, a link of the channel with itself, in the link dialog. */
     let internalKeyOpen = $state(false);
     let targets = $state<string[]>([]);
@@ -211,92 +185,49 @@
     }
 
     const index = $derived(stores.devices.index(interfaceName));
-    const channelType = $derived(index?.get(address)?.TYPE ?? '');
     const title = $derived(`${paramset} — ${stores.nameOf(address)} (${address})`);
-    /** The device's type, for the scales the WebUI picks by device (task 110); never in the expert view. */
-    const deviceType = $derived(
-        index?.get(address)?.PARENT_TYPE || index?.get(address.split(':')[0] ?? '')?.TYPE || undefined,
-    );
-    const fields = $derived(
-        description ? formFields(description, view, expertView || !deviceType ? {} : {deviceType}) : [],
-    );
-    /**
-     * The device-specific editors of task 10. They are plug-ins on top of this dialog: whatever
-     * they recognise they draw themselves, and exactly those rows leave the generic list - the
-     * rest of the paramset is untouched, so a firmware with one parameter more still shows it.
-     * `showCovered` puts the raw rows back, because nothing may ever become unreachable.
-     */
-    const editorContext = $derived(
-        buildEditorContext(
-            stores.meta.lookup,
-            channelType,
-            (param) => view?.parameters.find((entry) => entry.name === param)?.preset,
-        ),
-    );
-    const editors = $derived(
-        description
-            ? detectDeviceEditors(
-                  {interfaceName, address, channelType, paramset, description, deviceType},
-                  editorContext,
-              )
-            : [],
-    );
-    // the expert view of task 63 shows every parameter raw, the ones an editor covers as well
-    const covered = $derived(showCovered || expertView ? new Set<string>() : coveredParameters(editors));
-    const shownFields = $derived(fields.filter((field) => (showHidden || field.visible) && !covered.has(field.name)));
-
-    /**
-     * Task 135 (task 63, D-55): a MASTER paramset opens in the simple view of homematic-device-config - the CCU's
-     * form where the data has one, else the generic view of the visible parameters with a word in the string table.
-     * The expert view shows every parameter raw, the simple view's ones marked. Without the data (a host that serves
-     * no `data/`) there is no simple view, and the dialog shows the raw parameters as before.
-     */
-    const simpleMode = $derived(paramset === 'MASTER' && stores.meta.available);
-    const easy = $derived(simpleMode && !expertView);
-    /** Every parameter a field of the simple view reads or writes. */
-    const simpleParams = $derived(
-        new Set((simpleView?.groups ?? []).flatMap((group) => group.fields.flatMap((field) => field.params))),
-    );
-    const easyParams = $derived(expertView && simpleMode ? simpleParams : new Set<string>());
-    const fieldsByName = $derived(new Map(fields.map((field) => [field.name, field])));
-    /** The parameters the CCU's form keeps to its expert users; they are in the expert view here. */
-    const formExpertParams = $derived(
-        new Set((simpleView?.expert ?? []).filter((entry) => entry.reason === 'expert').map((entry) => entry.param)),
-    );
-    /**
-     * The device editors of task 10 in the easy mode: beside the CCU's form they draw only what the form has not. The
-     * form wins for a parameter both know (B-119): it has the WebUI's words, order and help, while the editor of named
-     * options drew the whisper mode of a radiator thermostat far below it as "active / inactive". The expert view shows none of them (task 67): it is the raw values and nothing
-     * else, so what a reader sees there is exactly what the paramset holds.
-     */
-    const shownEditors = $derived(
-        expertView
-            ? []
-            : easy && simpleView?.source === 'form'
-              ? editorsBesideForm(editors, simpleParams, formExpertParams)
-              : editors,
-    );
-    /**
-     * The simple view's groups as the form draws them: without the fields an editor above draws (the generic view of a
-     * thermostat would list its week programme a second time), and with the parameter ids beside the words - the
-     * Homematic Manager is a tool for people who want to know which parameter they set (decided 2026-12-11).
-     */
-    /**
-     * Task 127 in the simple view: a display's text lines are written in the display's own character set and length,
-     * which homematic-device-config's text field does not know. They stay the Homematic Manager's own rows, under the
-     * form, and leave the form.
-     */
-    const textFields = $derived(easy ? fields.filter((field) => field.text !== undefined && field.visible) : []);
-    const textParams = $derived(new Set(textFields.map((field) => field.name)));
-    const editorCovered = $derived(new Set([...coveredParameters(shownEditors), ...textParams]));
-    const easyGroups = $derived(
-        (simpleView?.groups ?? []).map((group) => ({
-            ...group,
-            fields: group.fields.filter(
-                (field) => field.params.length === 0 || !field.params.every((param) => editorCovered.has(param)),
-            ),
-        })),
-    );
+    const form = createParamsetView({
+        get active() {
+            return open;
+        },
+        get interfaceName() {
+            return interfaceName;
+        },
+        get address() {
+            return address;
+        },
+        get paramset() {
+            return paramset;
+        },
+        get description() {
+            return description;
+        },
+        get original() {
+            return original;
+        },
+        get edited() {
+            return edited;
+        },
+        get paramsetId() {
+            return paramsetIdAnswer;
+        },
+        get formId() {
+            return formId;
+        },
+        get expertView() {
+            return expertView;
+        },
+        get showHidden() {
+            return showHidden;
+        },
+        get showCovered() {
+            return showCovered;
+        },
+        get modePeers() {
+            return modePeers;
+        },
+    });
+    const fieldsByName = $derived(new Map(form.fields.map((field) => [field.name, field])));
     /**
      * Decided 2026-12-11: a channel whose simple view is empty but which has parameters opens straight in the expert
      * view - "Keine Parameter einstellbar" is only for a channel that has none at all. Decided once, when the dialog
@@ -305,28 +236,20 @@
      * not: it is a button of its own, offered in the expert view too where the simple view is empty.
      */
     $effect(() => {
-        if (!openingView || !simpleView) {
+        if (!openingView || !form.simpleView) {
             return;
         }
         openingView = false;
         if (
-            simpleView.empty !== undefined &&
+            form.simpleView.empty !== undefined &&
             description !== undefined &&
             Object.keys(description).length > 0 &&
-            shownEditors.length === 0 &&
-            textFields.length === 0
+            form.shownEditors.length === 0 &&
+            form.textFields.length === 0
         ) {
             expertView = true;
         }
     });
-    /** Task 110: the power meter's thresholds in watts in the simple view too. */
-    const easyForm = $derived(description ? withPowerScale(easyGroups, description, merged(), deviceType) : undefined);
-    $effect(() => {
-        if (open && paramset === 'MASTER') {
-            void stores.meta.loadPresets();
-        }
-    });
-
     /**
      * The automatic calibration of an HmIP blind or shutter actuator, offered where the CCU offers
      * it: the MASTER paramset has `ENDPOSITION_AUTO_DETECT` and it is on, and the channel's VALUES
@@ -350,7 +273,7 @@
         });
     });
     const autoCalibration = $derived(
-        autoDetect && !expertView && offersAutoCalibration(description, merged(), calibrationValues),
+        autoDetect && !expertView && offersAutoCalibration(description, form.merged(), calibrationValues),
     );
 
     /**
@@ -421,7 +344,7 @@
         }
         const candidates = index
             .all()
-            .filter((entry) => entry.TYPE === channelType && entry.ADDRESS !== address)
+            .filter((entry) => entry.TYPE === form.channelType && entry.ADDRESS !== address)
             .map((entry) => entry.ADDRESS);
         return multiApplyEligibility(index, address, paramset, candidates);
     });
@@ -450,9 +373,8 @@
      * counts as none, it only feeds a warning.
      */
     let modePeers = $state<string[] | undefined>(undefined);
-    const modeParams = $derived(paramset === 'MASTER' ? modeParameters(description) : []);
     $effect(() => {
-        if (!open || modeParams.length === 0) {
+        if (!open || form.modeParams.length === 0) {
             modePeers = undefined;
             return;
         }
@@ -468,25 +390,6 @@
                 });
         });
     });
-    const modeWarning = $derived.by(() => {
-        const changedModes = changedModeParameters(modeParams, original, edited);
-        if (changedModes.length === 0 || modePeers === undefined) return undefined;
-        const deviceType = index?.get(address)?.PARENT_TYPE ?? '';
-        const peers = modeBlockingPeers(address, deviceType, modePeers);
-        if (peers.length === 0) return undefined;
-        return `${changedModes.join(', ')}: ${t(
-            'The channel has {count} direct links. The CCU locks its mode while links exist: their profiles belong to the current mode and no longer fit after the change. Delete the links first, or set them up again afterwards.',
-            {},
-            peers.length,
-        )}`;
-    });
-    const warnings = $derived([
-        ...(view?.problems ?? []).map(
-            (problem) => `${problem.params.join(', ')}: ${stores.meta.uiLabel(problem.errorKey)}`,
-        ),
-        ...(modeWarning === undefined ? [] : [modeWarning]),
-    ]);
-
     /** Loads description and values whenever the dialog is opened on another address or paramset. */
     $effect(() => {
         if (!open || interfaceName === '' || address === '') {
@@ -514,84 +417,11 @@
                 targets = [];
                 writeAll = false;
                 expertView = false;
-                // a simple view still on its way belongs to what was open before
-                simpleToken += 1;
-                simpleView = undefined;
+                form.reset();
                 openingView = true;
             },
         );
     });
-
-    /**
-     * The MASTER metadata of task 9 - order, conditional visibility, option presets and the
-     * cross-validation rules - recomputed as the values change, because a rule that hides a
-     * parameter depends on what another one holds right now.
-     */
-    $effect(() => {
-        const current = description;
-        if (!open || !current || paramset !== 'MASTER' || channelType === '') {
-            view = undefined;
-            channelModeRequest = undefined;
-            return;
-        }
-        const values = merged();
-        const id = formId;
-        const channel = masterChannel(interfaceName, address);
-        void stores.meta.masterView(channelType, current, values, id, channel).then((result) => {
-            view = result;
-        });
-    });
-
-    /** Task 135: the simple view, recomputed with the values (a rule of the form hides a field by another's value). */
-    let simpleToken = 0;
-    $effect(() => {
-        const current = description;
-        if (!open || !current || paramset !== 'MASTER' || channelType === '' || !stores.meta.available) {
-            simpleView = undefined;
-            return;
-        }
-        const token = (simpleToken += 1);
-        const request = {
-            description: current,
-            values: merged(),
-            channelType,
-            language: stores.i18n.language,
-            paramsetId: paramsetIdAnswer,
-            channel: masterChannel(interfaceName, address),
-        };
-        void stores.meta.simple.paramset(request).then((result) => {
-            if (token === simpleToken) {
-                simpleView = result;
-            }
-        });
-    });
-
-    /**
-     * Task 75: what the ways of the CCU's form are decided by - the device type, the channel number and,
-     * for a blind actuator, the channel's `channelMode` metadata. That one is read at most once per
-     * opened dialog, and only when the form has a way that asks for it (the engine calls it then).
-     */
-    let channelModeRequest: {key: string; answer: Promise<string>} | undefined;
-    function masterChannel(interfaceName: string, address: string): MasterChannel {
-        const key = `${interfaceName}|${address}`;
-        const colon = address.indexOf(':');
-        const deviceAddress = colon < 0 ? address : address.slice(0, colon);
-        return {
-            deviceType: index?.get(address)?.PARENT_TYPE || index?.get(deviceAddress)?.TYPE || '',
-            channel: colon < 0 ? -1 : Number(address.slice(colon + 1)),
-            channelMode: () => {
-                if (channelModeRequest?.key !== key) {
-                    channelModeRequest = {key, answer: stores.paramsets.channelMode(interfaceName, address)};
-                }
-                return channelModeRequest.answer;
-            },
-            // B-119: a bit field over the device's channels (`ABORT_EVENT_SENDING_CHANNELS`) counts them
-            deviceChannels: (index?.childrenOf(deviceAddress) ?? []).map((entry) => ({
-                channel: Number(entry.ADDRESS.slice(entry.ADDRESS.lastIndexOf(':') + 1)),
-                type: entry.TYPE,
-            })),
-        };
-    }
 
     /**
      * Task 64: the WebUI picks a MASTER form by the paramset id the interface reports, before the
@@ -616,17 +446,6 @@
         });
     });
 
-    /** The values as they stand: what the device answered, with the edits on top. */
-    function merged(): Paramset {
-        const values: Record<string, ParamsetValue> = {...original};
-        for (const [param, value] of Object.entries(edited)) {
-            if (typeof value === 'boolean' || typeof value === 'number' || typeof value === 'string') {
-                values[param] = value;
-            }
-        }
-        return values;
-    }
-
     function valueOf(field: FormField): unknown {
         if (Object.prototype.hasOwnProperty.call(edited, field.name)) {
             return edited[field.name];
@@ -634,32 +453,9 @@
         return original[field.name] ?? field.description.DEFAULT;
     }
 
-    function isChanged(field: FormField): boolean {
-        return Object.prototype.hasOwnProperty.call(edited, field.name);
-    }
-
-    function change(field: FormField, value: ParamsetValue): void {
-        edited = {...edited, [field.name]: value};
-    }
-
-    /** What a device editor writes: several parameters at once, into the very same map. */
+    /** What a row, the form or a device editor writes: one or several parameters, into the one map. */
     function changeMany(values: Readonly<Record<string, ParamsetValue>>): void {
         edited = {...edited, ...values};
-    }
-
-    function labelOf(field: FormField): string {
-        return stores.meta.parameterLabel(field.name, channelType);
-    }
-
-    /** The CCU's help texts carry a little markup; the dialog shows them as plain text. */
-    function helpOf(field: FormField): string | undefined {
-        const help = stores.meta.parameterHelp(field.name, channelType);
-        return help === undefined
-            ? undefined
-            : help
-                  .replace(/<[^>]*>/g, ' ')
-                  .replace(/\s+/g, ' ')
-                  .trim();
     }
 
     function openPreview(): void {
@@ -733,12 +529,26 @@
         open = false;
     }
 
+    /** The raw rows' extras: a VALUES row's time and button, the suppression checkbox of a service datapoint. */
+    function rowExtras(field: FormField) {
+        const withSuppress = serviceNames.includes(field.name);
+        return {
+            valueState: perDatapoint ? valueStates[field.name] : undefined,
+            onset: perDatapoint && field.writable ? () => void setOne(field) : undefined,
+            suppressed: withSuppress ? isSuppressed(field.name) : undefined,
+            onsuppress: withSuppress ? (value: boolean) => editSuppress(field.name, value) : undefined,
+            suppressLabel: t('suppressed'),
+            suppressTitle: t('A suppressed one reports a value that raises no message; the CCU shows it as inactive.'),
+            suppressChanged: withSuppress && suppressChanged(field.name),
+        };
+    }
+
     /** How a written value reads in the toast: an enum by its label, everything else as it is. */
     function shownValue(field: FormField, value: ParamsetValue): string {
         if (field.kind === 'enum' && typeof value === 'number') {
             const entry = field.valueList?.[value];
             if (entry !== undefined) {
-                return `${stores.meta.valueLabel(field.name, entry, channelType)} (${value})`;
+                return `${stores.meta.valueLabel(field.name, entry, form.channelType)} (${value})`;
             }
         }
         return String(value);
@@ -860,20 +670,20 @@
                 <input type="checkbox" bind:checked={writeAll} data-testid="paramset-write-all" />
                 <span>{t('Write every parameter, not only the changed ones')}</span>
             </label>
-            {#if simpleMode}
+            {#if form.simpleMode}
                 <label class="hmm-paramset-option">
                     <input type="checkbox" bind:checked={expertView} data-testid="paramset-expert" />
                     <span>{t('Expert view')}</span>
                 </label>
             {/if}
             <!-- "as well" means beside the editors; the expert view has none, so the box is not offered there -->
-            {#if editors.length > 0 && !simpleMode}
+            {#if form.editors.length > 0 && !form.simpleMode}
                 <label class="hmm-paramset-option">
                     <input type="checkbox" bind:checked={showCovered} data-testid="paramset-show-covered" />
                     <span>{t('Show the raw parameters as well')}</span>
                 </label>
             {/if}
-            {#if view?.internalKey && (!expertView || simpleView?.empty !== undefined)}
+            {#if form.view?.internalKey && (!expertView || form.simpleView?.empty !== undefined)}
                 <!-- Task 64: the channel's own button, as the WebUI shows it - a link profile of the channel with itself;
                      in the expert view too where the simple view is empty, as such a channel opens there -->
                 <button
@@ -883,7 +693,7 @@
                     onclick={() => (internalKeyOpen = true)}>{t('Internal key…')}</button
                 >
             {/if}
-            {#if fields.some((field) => !field.visible) && !easy}
+            {#if form.fields.some((field) => !field.visible) && !form.easy}
                 <label class="hmm-paramset-option">
                     <input type="checkbox" bind:checked={showHidden} data-testid="paramset-show-hidden" />
                     <span>{t('Show hidden parameters')}</span>
@@ -891,125 +701,60 @@
             {/if}
         </div>
 
-        {#if warnings.length > 0}
+        {#if form.warnings.length > 0}
             <ul class="hmm-paramset-warnings" data-testid="paramset-warnings">
-                {#each warnings as warning (warning)}
+                {#each form.warnings as warning (warning)}
                     <li>{warning}</li>
                 {/each}
             </ul>
         {/if}
 
-        {#if shownEditors.length > 0}
-            <!-- the ids and raw values beside the words, as everywhere in this tool -->
-            <DeviceEditors
-                specs={shownEditors}
-                values={merged()}
-                {editorContext}
-                expert
-                onchange={changeMany}
-                onset={perDatapoint ? setFromEditor : undefined}
-                idPrefix="paramset-editor"
-            />
-        {/if}
-        {#if autoCalibration}
-            <BlindAutoCalibration
-                {interfaceName}
-                {address}
-                unsaved={!isSet(original[AUTO_DETECT_PARAM])}
-                onsuccess={calibrated}
-            />
-        {/if}
-        {#if manualCalibration}
-            <ShutterManualCalibration {interfaceName} {address} />
-        {/if}
-
-        {#if paramset === 'ROUTING_TABLE'}
-            <!-- task 26: an HmIP router's table is read-only and numbered; a graph says more than rows -->
-            <RoutingTable values={original} self={address.split(':')[0] ?? address} />
-        {/if}
-        {#if expertView && easyParams.size > 0}
-            <p class="hmm-paramset-legend" data-testid="paramset-easy-legend">
-                <span class="hmm-paramset-easy-swatch" aria-hidden="true"></span>{t(
-                    'Marked: the parameters the easy mode of this channel shows',
-                )}
-            </p>
-        {/if}
-        <div class="hmm-paramset-list hmm-param-table" class:hmm-paramset-raw={paramset === 'ROUTING_TABLE'}>
-            {#if easy && description}
-                <div
-                    class="hmm-paramset-simple hmm-param-table-wide"
-                    data-testid="paramset-easy-form"
-                    data-source={simpleView?.source ?? 'loading'}
-                >
-                    {#if simpleView}
-                        {#if easyForm}
-                            <ParameterForm
-                                groups={easyForm.groups}
-                                empty={shownEditors.length > 0 ? undefined : simpleView.empty}
-                                description={easyForm.description}
-                                values={easyForm.values}
-                                onchange={(writes) => changeMany(easyForm.stored(writes))}
-                                idPrefix="paramset-easy"
-                                showIds
-                            />
-                        {/if}
-                    {/if}
-                </div>
-            {/if}
-            {#each textFields as field (field.name)}
-                <ParameterRow
-                    {field}
-                    value={valueOf(field)}
-                    label={labelOf(field)}
-                    help={helpOf(field)}
-                    changed={isChanged(field)}
-                    valueLabel={(entry) => stores.meta.valueLabel(field.name, entry, channelType)}
-                    presetLabel={(key) => stores.meta.uiLabel(key)}
-                    onchange={(value) => change(field, value)}
-                />
-            {/each}
-            {#each easy ? [] : shownFields as field (field.name)}
-                {@const withSuppress = serviceNames.includes(field.name)}
-                <div
-                    class="hmm-paramset-easy-mark hmm-param-table-span"
-                    class:hmm-paramset-easy-marked={easyParams.has(field.name)}
-                >
-                    <ParameterRow
-                        {field}
-                        value={valueOf(field)}
-                        label={labelOf(field)}
-                        help={helpOf(field)}
-                        changed={isChanged(field)}
-                        valueLabel={(entry) => stores.meta.valueLabel(field.name, entry, channelType)}
-                        presetLabel={(key) => stores.meta.uiLabel(key)}
-                        valueState={perDatapoint ? valueStates[field.name] : undefined}
-                        onchange={(value) => change(field, value)}
-                        onset={perDatapoint && field.writable ? () => void setOne(field) : undefined}
-                        suppressed={withSuppress ? isSuppressed(field.name) : undefined}
-                        onsuppress={withSuppress ? (value) => editSuppress(field.name, value) : undefined}
-                        suppressLabel={t('suppressed')}
-                        suppressTitle={t(
+        <ParamsetBody
+            {form}
+            {original}
+            {edited}
+            {expertView}
+            onchange={changeMany}
+            onset={perDatapoint ? setFromEditor : undefined}
+            extras={rowExtras}
+            hideRows={paramset === 'ROUTING_TABLE'}
+        >
+            {#snippet middle()}
+                {#if autoCalibration}
+                    <BlindAutoCalibration
+                        {interfaceName}
+                        {address}
+                        unsaved={!isSet(original[AUTO_DETECT_PARAM])}
+                        onsuccess={calibrated}
+                    />
+                {/if}
+                {#if manualCalibration}
+                    <ShutterManualCalibration {interfaceName} {address} />
+                {/if}
+                {#if paramset === 'ROUTING_TABLE'}
+                    <!-- task 26: an HmIP router's table is read-only and numbered; a graph says more than rows -->
+                    <RoutingTable values={original} self={address.split(':')[0] ?? address} />
+                {/if}
+            {/snippet}
+            {#snippet rows()}
+                <!--
+                    Task 26: in the MASTER dialog of channel 0 the service datapoints are not part of
+                    the paramset, so their suppression gets rows of its own at the end of the table.
+                -->
+                {#each suppressRows as name (name)}
+                    <SuppressRow
+                        {name}
+                        suppressed={isSuppressed(name)}
+                        changed={suppressChanged(name)}
+                        label={t('suppressed')}
+                        title={t(
                             'A suppressed one reports a value that raises no message; the CCU shows it as inactive.',
                         )}
-                        suppressChanged={withSuppress && suppressChanged(field.name)}
+                        onchange={(value) => editSuppress(name, value)}
                     />
-                </div>
-            {/each}
-            <!--
-                Task 26: in the MASTER dialog of channel 0 the service datapoints are not part of
-                the paramset, so their suppression gets rows of its own at the end of the table.
-            -->
-            {#each suppressRows as name (name)}
-                <SuppressRow
-                    {name}
-                    suppressed={isSuppressed(name)}
-                    changed={suppressChanged(name)}
-                    label={t('suppressed')}
-                    title={t('A suppressed one reports a value that raises no message; the CCU shows it as inactive.')}
-                    onchange={(value) => editSuppress(name, value)}
-                />
-            {/each}
-        </div>
+                {/each}
+            {/snippet}
+        </ParamsetBody>
 
         {#if serviceNames.length > 0}
             <!-- Task 26: the suppression is applied from here, never from a checkbox - preview first. -->
@@ -1069,7 +814,7 @@
     bind:open={previewOpen}
     {preview}
     {paramset}
-    {warnings}
+    warnings={form.warnings}
     {results}
     {readBack}
     writing={stores.paramsets.writing}
@@ -1099,36 +844,6 @@
 {/if}
 
 <style>
-    /* Task 135: the simple view's form across the parameter table */
-    .hmm-paramset-simple {
-        padding: 6px 0;
-        /* the label column of the parameter table; the form's own 14rem leaves no room for the control on a phone */
-        --hmm-form-label-width: min(240px, 40%);
-    }
-
-    /* Task 63: in the expert view, the rows the easy mode shows - as in the link dialog */
-    .hmm-paramset-easy-marked {
-        background: var(--hmm-bg-sunken);
-        box-shadow: inset 3px 0 0 var(--hmm-accent);
-    }
-
-    .hmm-paramset-legend {
-        margin: 4px 0;
-        font-size: var(--hmm-font-size-small);
-        color: var(--hmm-fg-muted);
-    }
-
-    .hmm-paramset-easy-swatch {
-        display: inline-block;
-        width: 12px;
-        height: 12px;
-        margin-right: 6px;
-        vertical-align: -1px;
-        background: var(--hmm-bg-sunken);
-        box-shadow: inset 3px 0 0 var(--hmm-accent);
-        border: 1px solid var(--hmm-border-muted);
-    }
-
     /* Task 67: the body scrolls as a whole, the options stay in reach at its top. The row reaches
        up over the body's 10 px padding and sticks there, so no row shows above it while scrolling. */
     .hmm-paramset-top {
@@ -1162,10 +877,6 @@
         font-size: var(--hmm-font-size-small);
     }
 
-    /* task 26: under the routing graph the raw numbered rows stay reachable, but folded away */
-    .hmm-paramset-raw {
-        display: none;
-    }
     .hmm-paramset-option {
         display: flex;
         align-items: center;
@@ -1176,15 +887,6 @@
         margin: 6px 0;
         padding-left: 18px;
         color: var(--hmm-warn);
-    }
-
-    /* Task 67: no scroller of its own - the rows make it as tall as it is and the dialog's body
-       scrolls. `clip` rather than `hidden` sideways, because `hidden` would turn the other axis
-       into `auto` and bring the second scrollbar back. */
-    .hmm-paramset-list {
-        flex: 0 0 auto;
-        overflow-x: clip;
-        overflow-y: visible;
     }
 
     .hmm-paramset-results {

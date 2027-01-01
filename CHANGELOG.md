@@ -18,6 +18,14 @@ Versions before 3.0 are in the [releases](https://github.com/hobbyquaker/homemat
   calibration runs, the internal key and the suppression of service messages stay in the dialog of their address, which
   a button opens. The dialog per address is unchanged. (@FernetMenta, ioBroker forum)
 
+### Fixed
+
+- **Radio > Routers: a router that does not answer should be named as such.** The page spoke of up to two minutes for
+  reading a routing table, but every system ends the read after about 30 seconds, and the page then could show
+  "Invalid XML-RPC message". It should now name the 30 seconds and say that the router did not answer in time.
+- **Help texts should show neither markup nor gaps.** The expert view left out the text between two angle brackets, as in
+  the help on the screens of a display ("the symbols < and >"), and the simple view would have shown markup as text.
+
 ## [4.1.0-rc.0] — 2026-12-31
 
 A release candidate. Reading the table of a real radio router and a real HmIP-DRG-DALI have not been tested: feedback is
@@ -36,8 +44,8 @@ welcome in the [issues](https://github.com/hobbyquaker/homematic-manager/issues)
 - **Radio > Routers: "Read routing tables" should now be usable.** The button in the graph and the one of each router in
   the list waited for something no CCU reports and stayed grey on every system. They should be available for each HmIP
   device that has routing switched on, except access points on the network, which did not answer such a request. Where
-  there is nothing to read, the reason stands beside the button. A router has up to two minutes to answer. An
-  openccu-lite system ends the read after 30 seconds so far, and the page then says so. (#174, @Dodai)
+  there is nothing to read, the reason stands beside the button. A read ends after about 30 seconds per
+  router, on every system. (#174, @Dodai)
 - **The routing graph should be readable:** no name and no value covers another one, and the devices use the whole drawing
   instead of its middle. Where a link has no room for its value, the table has it.
 

@@ -8,6 +8,11 @@ Versions before 3.0 are in the [releases](https://github.com/hobbyquaker/homemat
 
 ## [Unreleased]
 
+## [4.1.0-rc.2] — 2027-01-01
+
+A release candidate. The new view of the routing tables has been tested with an invented table of 150 entries, not with
+a real one: feedback is welcome in the [issues](https://github.com/hobbyquaker/homematic-manager/issues).
+
 ### Changed
 
 - **The routing table of a radio router in a large network should be readable now.** With about a hundred devices in a
@@ -2392,6 +2397,7 @@ XML-RPC on `/RPC3` of port 2121, so a user-defined interface reaches it, but no 
 available to verify that against]; and the extended set of device-specific editors (universal light
 effects, RGBW/dual-white, alarm panel, the ESI energy meter, door locks).
 
+[4.1.0-rc.2]: https://github.com/hobbyquaker/homematic-manager/compare/v4.1.0-rc.1...v4.1.0-rc.2
 [4.1.0-rc.1]: https://github.com/hobbyquaker/homematic-manager/compare/v4.1.0-rc.0...v4.1.0-rc.1
 [4.1.0-rc.0]: https://github.com/hobbyquaker/homematic-manager/compare/v4.0.4...v4.1.0-rc.0
 [4.0.4]: https://github.com/hobbyquaker/homematic-manager/compare/v4.0.3...v4.0.4

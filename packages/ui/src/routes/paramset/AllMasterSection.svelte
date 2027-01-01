@@ -35,6 +35,8 @@
         /** Opens the address's own MASTER dialog. */
         onown: (address: string) => void;
         onretry: (address: string) => void;
+        /** Where the head sticks while its section is scrolled, in px from the scroller's top. */
+        headTop?: number;
     }
 
     const {
@@ -50,6 +52,7 @@
         onstate,
         onown,
         onretry,
+        headTop = 0,
     }: Props = $props();
 
     const stores = getStores();
@@ -145,7 +148,7 @@
 </script>
 
 <section class="hmm-all-master-section" data-testid={`all-master-section-${section.address}`}>
-    <div class="hmm-all-master-head">
+    <div class="hmm-all-master-head" style:top={`${String(headTop)}px`}>
         <button
             type="button"
             class="hmm-all-master-fold"
@@ -240,13 +243,16 @@
         min-width: 0;
     }
 
+    /* it stays in view while its section is scrolled, so it is always clear whose parameters these are */
     .hmm-all-master-head {
+        position: sticky;
+        z-index: 1;
         display: flex;
         flex-wrap: wrap;
         align-items: center;
         gap: 4px 8px;
         padding: 4px 8px;
-        background: var(--hmm-header-bg);
+        background: var(--hmm-header-solid);
         border-radius: var(--hmm-radius);
     }
 

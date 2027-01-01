@@ -185,13 +185,13 @@ async function storedWidths(page: Page): Promise<Record<string, Record<string, n
 /**
  * B-35, #157, Herbert-Testmann on beta.16 (macOS): "Die Spalte "Paramsets" kann nicht in der Breite angepasst werden."
  * The column was fixed because a squeezed one put VALUES under the next cell, where a click never landed (task 25).
- * It is resizable now, down to its buttons and no further - `PARAMSETS_COLUMN_WIDTH`, 150 px.
+ * It is resizable now, down to its buttons and no further - `PARAMSETS_COLUMN_WIDTH`, 180 px.
  */
 test('PARAMSETS keeps its buttons whole, is resized, kept, reset, and stops at its buttons (B-35)', async ({
     page,
     host,
 }) => {
-    const PARAMSETS_MIN = 150;
+    const PARAMSETS_MIN = 180;
     const channel = `${HMIP_DIMMER}:3`;
     let table = await openDevices(page, host.url);
     const header = (): Locator => table.getByRole('columnheader', {name: 'PARAMSETS', exact: true});
@@ -212,12 +212,12 @@ test('PARAMSETS keeps its buttons whole, is resized, kept, reset, and stops at i
             };
         });
 
-    // a device with one button (SERVICE) and a channel with MASTER and VALUES, at three window widths
+    // a device with All MASTER and SERVICE and a channel with MASTER and VALUES, at three window widths
     await expand();
     for (const width of [1400, 1280, 1024]) {
         await page.setViewportSize({width, height: 900});
         await expect.poll(() => layoutOf(channel)).toEqual({buttons: 2, inside: true, cutOff: false});
-        await expect.poll(() => layoutOf(HMIP_DIMMER)).toEqual({buttons: 1, inside: true, cutOff: false});
+        await expect.poll(() => layoutOf(HMIP_DIMMER)).toEqual({buttons: 2, inside: true, cutOff: false});
     }
 
     await page.setViewportSize({width: 1400, height: 900});

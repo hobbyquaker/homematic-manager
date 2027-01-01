@@ -8,6 +8,16 @@ Versions before 3.0 are in the [releases](https://github.com/hobbyquaker/homemat
 
 ## [Unreleased]
 
+### Added
+
+- **"All MASTER": the settings of a device and all its channels in one dialog.** The button is in the device's row
+  beside `MASTER`, and in its context menu. The device and every channel with MASTER parameters stand below each other,
+  each with its address, type and name, in the simple or the expert view. One preview lists all changes, and one write
+  sends each changed address its changed parameters only. If one address fails, the others are written and the failed
+  one keeps its changes. "Like channel n" takes over the values of a channel of the same kind. Week programmes,
+  calibration runs, the internal key and the suppression of service messages stay in the dialog of their address, which
+  a button opens. The dialog per address is unchanged. (@FernetMenta, ioBroker forum)
+
 ## [4.1.0-rc.0] — 2026-12-31
 
 A release candidate. Reading the table of a real radio router and a real HmIP-DRG-DALI have not been tested: feedback is

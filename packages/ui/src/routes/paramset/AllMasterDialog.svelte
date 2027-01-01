@@ -62,6 +62,8 @@
     let preview = $state.raw<MasterPreview | undefined>(undefined);
     let lastResults = $state.raw<readonly WriteResult[]>([]);
     let readBack = $state.raw<readonly ReadBackEntry[]>([]);
+    /** The options' height (two lines on a phone): the head of the section on screen stays right below them. */
+    let topHeight = $state(0);
     let ownOpen = $state(false);
     let ownAddress = $state('');
     /** What the dialog was opened on; an answer for an earlier opening is dropped. */
@@ -399,7 +401,7 @@
     testId="all-master-dialog"
 >
     {#if open}
-        <div class="hmm-all-master-top">
+        <div class="hmm-all-master-top" bind:offsetHeight={topHeight}>
             <label class="hmm-all-master-option" class:hmm-all-master-off={!stores.meta.available}>
                 <input
                     type="checkbox"
@@ -435,6 +437,7 @@
                 onstate={report}
                 onown={openOwn}
                 onretry={(which) => void reread(which)}
+                headTop={topHeight - 10}
             />
         {/each}
         {#if reading === undefined && sections.length === 0}
@@ -492,7 +495,7 @@
     .hmm-all-master-top {
         position: sticky;
         top: -10px;
-        z-index: 1;
+        z-index: 2;
         display: flex;
         flex-wrap: wrap;
         align-items: center;

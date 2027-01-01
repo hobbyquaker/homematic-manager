@@ -62,10 +62,10 @@ test('the PARAMSETS buttons follow what each row lists and the interface describ
         return cell.getByRole('button').allTextContents();
     };
 
-    // the device: SERVICE has parameters, MASTER is empty
-    expect(await offered(HMIP_DIMMER)).toEqual(['SERVICE']);
+    // the device: SERVICE has parameters, MASTER is empty, but a channel's is not
+    expect(await offered(HMIP_DIMMER)).toEqual(['All MASTER', 'SERVICE']);
     // a device whose SERVICE is listed and described empty
-    expect(await offered(HMIP_BUTTON)).toEqual(['MASTER']);
+    expect(await offered(HMIP_BUTTON)).toEqual(['MASTER', 'All MASTER']);
     // channel 0 lists SERVICE and has it described - still no button on a channel
     expect(await offered(`${HMIP_DIMMER}:0`)).toEqual(['MASTER', 'VALUES']);
     // a channel that does not list it; LINK is the Links tab

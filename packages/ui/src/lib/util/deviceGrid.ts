@@ -75,13 +75,15 @@ export const SERVICE_MARKS_COLUMN_WIDTH = 84;
 
 /**
  * The width the PARAMSETS column is designed with, and the narrowest it is drawn or dragged (B-35,
- * #157): the widest set of buttons a row offers, MASTER, "Alle MASTER" and SERVICE on a device. With
- * the cell's padding they measure @@ px in Chromium with the system-ui fallback font (MASTER and
- * VALUES on a channel 125.2 px); the rest is room for other platforms' fonts. The column was fixed
- * at this width, because a squeezed one put VALUES under the next cell (task 25), and so it could
- * not be dragged at all.
+ * #157): the widest set of buttons a row offers, "Alle MASTER" and SERVICE on an HmIP device, whose own
+ * MASTER is empty. With the cell's padding they measure 156 px in Chromium with the system-ui fallback
+ * font (MASTER and "Alle MASTER" on a BidCos device 150 px, MASTER and VALUES on a channel 125.2 px); the
+ * rest is room for other platforms' fonts. All three on one row - an HmIP device whose MASTER description
+ * failed - take 213 px: the column is dragged wider then, and the context menu has the same entries. The
+ * column was fixed at its width, because a squeezed one put VALUES under the next cell (task 25), and so
+ * it could not be dragged at all.
  */
-export const PARAMSETS_COLUMN_WIDTH = 230;
+export const PARAMSETS_COLUMN_WIDTH = 180;
 
 /**
  * The width the FIRMWARE column is designed with, and the narrowest it is drawn or dragged (B-93): a

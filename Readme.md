@@ -73,7 +73,7 @@ Sechs Tabs, dieselben wie in 2.7 (die englischen Bezeichnungen in Klammern):
 
 | Tab | Was darin geht |
 | --- | --- |
-| **Geräte** (Devices) | Geräteliste mit aufklappbarer Kanalliste, Gerätebildern, dekodierten Flags, RX-Mode und Firmware-Spalte mit Update-Knopf. Kontextmenü: umbenennen (Gerät, `:0`, optional alle Kanäle), löschen, ersetzen, Konfiguration reparieren, `reportValueUsage` über eine ganze Auswahl, Paramset-Editoren |
+| **Geräte** (Devices) | Geräteliste mit aufklappbarer Kanalliste, Gerätebildern, dekodierten Flags, RX-Mode und Firmware-Spalte mit Update-Knopf. Kontextmenü: umbenennen (Gerät, `:0`, optional alle Kanäle), löschen, ersetzen, Konfiguration reparieren, `reportValueUsage` über eine ganze Auswahl, Paramset-Editoren, „Alle MASTER“: die MASTER-Paramsets des Geräts und aller Kanäle in einem Dialog |
 | **Verknüpfungen** (Links) | Direktverknüpfungen als Tabelle mit beiden Gerätebildern, Anlegen über die Rollenmatrix, Löschen mehrerer Verknüpfungen auf einmal, `setLinkInfo`, kurz/lang auslösen (nur BidCos-RF), und der Verknüpfungs-Editor mit den Easy-Mode-Profilen und einer Expertenansicht |
 | **Funk** (RSSI) | Gateway-Liste mit Sende-/Empfangswerten je Gegenstelle, die HmIP-Matrix aus `RSSI_DEVICE`/`RSSI_PEER`, „am besten gehört von“, `setBidcosInterface` und „Besten Empfänger zuweisen“ - ein Probelauf über alle BidCos-RF-Geräte mit Mindestabstand und Häkchen je Gerät (#69) |
 | **Servicemeldungen** (Service messages) | Liste mit Einzel- und Sammelquittierung (quittierbar sind nur `STICKY_UNREACH` und `SABOTAGE`), Toasts statt modaler Fenster, abschaltbar („leiser Modus“) |
@@ -88,6 +88,11 @@ Dazu, quer über die Tabs:
   stillschweigend verworfen oder auf `MAX` begrenzt hat. Mehrfachanwendung geht nur auf Kanäle mit
   _identischer_ Paramset-Beschreibung; alles andere wird mit Begründung gesperrt. Hintergrund und
   Messungen: [docs/config-pending.md](docs/config-pending.md).
+- **„Alle MASTER“** in der Gerätezeile: das Gerät und jeder Kanal mit MASTER-Parametern untereinander
+  in einem Dialog, mit einer Vorschau und einem Schreibvorgang. Gesendet wird ein `putParamset` je
+  geänderter Adresse, nur mit den geänderten Parametern; schlägt eine Adresse fehl, behält sie ihre
+  Änderungen. „Wie Kanal n“ übernimmt die Werte eines Kanals mit identischer Beschreibung.
+  Wochenprogramme und Kalibrierfahrten bleiben im Dialog ihrer Adresse, eine Schaltfläche öffnet ihn.
 - **Gerätespezifische Editoren** über dem generischen Formular: Heizungs-Wochenprogramm,
   HmIP-Schaltprogramm, Rollladen- und Jalousie-Kalibrierung in Sekunden, Dauer-Auswahl für alle
   Basis/Faktor- und HmIP-Einheit/Wert-Paare, und Klartext für Aufzählungswerte, die die

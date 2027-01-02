@@ -1,6 +1,6 @@
 <script lang="ts">
     import type {DeviceDescription} from '@homematic-manager/core';
-    import {untrack} from 'svelte';
+    import {tick, untrack} from 'svelte';
 
     import GraphFrame from '../../lib/components/GraphFrame.svelte';
     import HideUnverified from '../../lib/components/HideUnverified.svelte';
@@ -14,14 +14,18 @@
     import {rovingIndex} from '../../lib/util/rovingFocus.js';
     import {
         CROWDED,
+        groupRoutes,
         layoutNetwork,
+        layoutOverview,
+        overviewOf,
         routingNetwork,
-        separate,
         type NetworkEdge,
         type NetworkNode,
+        type RouteGroup,
     } from '../../lib/util/routingNetwork.js';
     import {routeOf, type RouteHop} from '../../lib/util/routingTable.js';
 
+    import ReadTablesDialog from './ReadTablesDialog.svelte';
     import RouterTableDialog from './RouterTableDialog.svelte';
 
     interface Props {
@@ -35,8 +39,14 @@
 
     let dialogOpen = $state(false);
     let dialogRouter = $state('');
-    /** The node whose routes the table beside the graph shows first, `''` for none. */
+    /** The chosen node: the graph shows its links, and the list its routes. `''` for none. */
     let focused = $state('');
+
+    /** From this duty cycle on, in percent, the button asks before it reads. */
+    const ASK_FROM = 50;
+    let askOpen = $state(false);
+    /** The duty cycle is being read for the button. */
+    let checking = $state(false);
 
     const SIZE = 640;
 
@@ -83,6 +93,34 @@
             ? t('Only access points on the network route here, and their tables cannot be read.')
             : t('The routers could not be read. Refresh the list and try again.');
     });
+    /** The transmitter with the least air left. Its value is as old as the last list of gateways. */
+    const busiest = $derived(stores.radio.busiestGateway(interfaceName));
+    // when the view opens, and after every table: what the reading cost is seen beside the button
+    $effect(() => {
+        const name = interfaceName;
+        void stored?.readAt;
+        untrack(() => {
+            if (stores.interfaces.readable(name)) {
+                void stores.radio.refreshGateways(name);
+            }
+        });
+    });
+
+    async function read(): Promise<void> {
+        const name = interfaceName;
+        checking = true;
+        try {
+            await stores.radio.refreshGateways(name);
+        } finally {
+            checking = false;
+        }
+        if ((stores.radio.busiestGateway(name)?.dutyCycle ?? 0) >= ASK_FROM) {
+            askOpen = true;
+            return;
+        }
+        void stores.routers.readTables(name);
+    }
+
     const routers = $derived(
         stores.routers
             .routers(interfaceName)
@@ -116,20 +154,34 @@
             .flatMap((table) => table.entries ?? [])
             .filter((entry) => routeOf(entry, names.resolve).unverified).length,
     );
-    /** A large network gets small circles, and a link its values only while one of its ends is active. */
+    /**
+     * A large network shows its access points and routers only, and a device with its routes when it is
+     * pointed at or chosen; a link has its values only then, too.
+     */
     const crowded = $derived(network.nodes.length > CROWDED);
+    const known = $derived(new Set(network.nodes.map((node) => node.id)));
+    /** The node under the pointer or the focus, in the graph or in the list, `''` for none. */
+    let pointed = $state('');
+    const active = $derived(known.has(pointed) ? pointed : known.has(focused) ? focused : '');
+    const all = $derived(crowded ? overviewOf(network, '') : {...network, hops: []});
+    /** The links of everybody stay behind those of the active node, faint. */
+    const drawn = $derived(crowded ? overviewOf(network, active) : all);
     const radiusOf = (node: NetworkNode): number =>
-        (crowded ? {'access-point': 14, router: 10, device: 7} : {'access-point': 20, router: 15, device: 10})[
+        (crowded ? {'access-point': 16, router: 12, device: 12} : {'access-point': 20, router: 15, device: 10})[
             node.kind
         ];
-    const positions = $derived.by(() => {
-        const laidOut = layoutNetwork(network, SIZE);
-        if (!crowded) {
-            return laidOut;
-        }
-        const radii = new Map(network.nodes.map((node) => [node.id, radiusOf(node)]));
-        return separate(laidOut, (id) => radii.get(id) ?? 0, SIZE, accessPoint);
-    });
+    const compare = (a: string, b: string): number =>
+        // devices with a name first, the bare addresses after them
+        Number(names.isKnown(b)) - Number(names.isKnown(a)) ||
+        label(a).localeCompare(label(b), stores.i18n.language, {numeric: true});
+    const positions = $derived(
+        crowded
+            ? layoutOverview(drawn.nodes, SIZE, (a, b) =>
+                  // the central one of the access points stands on top
+                  a === accessPoint ? -1 : b === accessPoint ? 1 : compare(a, b),
+              )
+            : layoutNetwork(network, SIZE),
+    );
     const at = (id: string): {x: number; y: number} => positions.get(id) ?? {x: SIZE / 2, y: SIZE / 2};
     const label = (id: string): string => names.label(id);
 
@@ -165,13 +217,10 @@
         return parts.filter((part) => part !== '').join(', ');
     }
 
-    /** The node under the pointer or the focus, `''` for none. */
-    let pointed = $state('');
-    const active = $derived(positions.has(pointed) ? pointed : positions.has(focused) ? focused : '');
     const activeNode = $derived(network.nodes.find((node) => node.id === active));
     const isAtActive = (edge: NetworkEdge): boolean => active !== '' && (edge.from === active || edge.to === active);
     /** One tab stop for the whole graph: the chosen node, else the first. */
-    const tabStop = $derived(positions.has(focused) ? focused : (network.nodes[0]?.id ?? ''));
+    const tabStop = $derived(positions.has(focused) ? focused : (drawn.nodes[0]?.id ?? ''));
 
     const NODE_FONT = 11;
     const EDGE_FONT = 10;
@@ -181,10 +230,10 @@
     const edgeKey = (edge: NetworkEdge): string => `${edge.from}|${edge.to}`;
 
     function placed(unit: number): GraphLabels {
-        const nodes = [...network.nodes]
+        const nodes = [...drawn.nodes]
             .sort((a, b) => RANK[a.kind] - RANK[b.kind])
             .map((node) => ({id: node.id, ...at(node.id), r: radiusOf(node), text: short(label(node.id))}));
-        const edges = network.edges
+        const edges = drawn.edges
             .filter((edge) => !crowded || isAtActive(edge))
             .map((edge) => ({
                 key: edgeKey(edge),
@@ -212,6 +261,7 @@
     function describe(node: NetworkNode): string {
         const values = network.routes
             .filter((route) => route.destination === node.id && route.rssi !== undefined)
+            .sort((a, b) => (b.rssi ?? 0) - (a.rssi ?? 0))
             .map((route) => `${String(route.rssi)} dBm (${label(route.router)})`);
         return [
             kindText(node),
@@ -224,13 +274,13 @@
     }
 
     function onkeydown(event: KeyboardEvent, index: number): void {
-        const node = network.nodes[index];
+        const node = drawn.nodes[index];
         if (node && (event.key === 'Enter' || event.key === ' ')) {
             event.preventDefault();
             activate(node);
             return;
         }
-        const next = rovingIndex(event.key, index, network.nodes.length);
+        const next = rovingIndex(event.key, index, drawn.nodes.length);
         if (next !== undefined) {
             event.preventDefault();
             const group = (event.currentTarget as Element).parentElement;
@@ -238,29 +288,73 @@
         }
     }
 
-    /** A router whose table was read opens it; anything else puts its routes first in the table. */
+    /** A router whose table was read opens it; anything else is chosen. */
     function activate(node: NetworkNode): void {
         if (stored?.tables[node.id] !== undefined) {
             dialogRouter = node.id;
             dialogOpen = true;
             return;
         }
-        focused = focused === node.id ? '' : node.id;
+        void choose(node.id, true);
     }
 
-    const routes = $derived(
-        [...network.routes].sort((a, b) => {
-            const fa = focused !== '' && (a.destination === focused || a.router === focused) ? 0 : 1;
-            const fb = focused !== '' && (b.destination === focused || b.router === focused) ? 0 : 1;
-            return (
-                fa - fb ||
-                // devices with a name first, the bare addresses after them
-                Number(names.isKnown(b.destination)) - Number(names.isKnown(a.destination)) ||
-                label(a.destination).localeCompare(label(b.destination), stores.i18n.language, {numeric: true}) ||
-                label(a.router).localeCompare(label(b.router))
-            );
-        }),
+    let list = $state<HTMLElement | undefined>(undefined);
+
+    /** Shows the routes of a node in the graph and unfolds them in the list; once more lets go of it. */
+    async function choose(id: string, scroll = false): Promise<void> {
+        focused = focused === id ? '' : id;
+        if (!scroll || focused === '') {
+            return;
+        }
+        if (!matches(id)) {
+            search = '';
+        }
+        await tick();
+        // in the list only: the page stays where it is
+        const row = list?.querySelector<HTMLElement>('.hmm-network-row-focus');
+        if (list && row) {
+            const head = list.querySelector('thead')?.offsetHeight ?? 0;
+            list.scrollTop += row.getBoundingClientRect().top - list.getBoundingClientRect().top - head;
+        }
+    }
+
+    let search = $state('');
+    const groups = $derived(
+        groupRoutes(
+            network,
+            // without a table there is nothing to say about a device in a small network: the graph shows it
+            stored === undefined && !crowded
+                ? []
+                : network.nodes.map((node) => node.id).filter((id) => id !== accessPoint),
+        ).sort((a, b) => compare(a.destination, b.destination)),
     );
+    const addresses = $derived(new Map(groups.map((group) => [group.destination, group.address])));
+    function matches(id: string): boolean {
+        const text = `${label(id)} ${id} ${addresses.get(id) ?? ''}`.toLocaleLowerCase();
+        return search
+            .toLocaleLowerCase()
+            .split(/\s+/)
+            .every((word) => text.includes(word));
+    }
+    const found = $derived(groups.filter((group) => matches(group.destination)));
+
+    function onsearch(event: KeyboardEvent): void {
+        const first = found[0];
+        if (event.key === 'Enter' && first && first.destination !== focused) {
+            void choose(first.destination, true);
+        }
+    }
+
+    /** Who lists a device, in a word or two. */
+    function sources(group: RouteGroup): string {
+        const only = group.routes[0];
+        if (only === undefined) {
+            return t('in no table');
+        }
+        // a link by IP or wire is in no router's table
+        const listed = group.routes.filter((route) => route.destinationAddress !== '').length;
+        return group.routes.length === 1 || listed === 0 ? label(only.router) : t('{count} routers', {count: listed});
+    }
     /** What is known of a router's table, in the line of routers above the graph. */
     function tableState(router: string): {
         text: string;
@@ -297,11 +391,13 @@
         <button
             type="button"
             class="hmm-button"
-            disabled={progress !== undefined || targets.length === 0}
-            title={blocked === '' ? t('Each table is read from its router over the air, one after the other') : blocked}
+            disabled={checking || progress !== undefined || targets.length === 0}
+            title={blocked === ''
+                ? t('Each table is read from its router over the air, one after the other: costs duty cycle')
+                : blocked}
             aria-describedby="hmm-routing-read-status"
             data-testid="routing-read"
-            onclick={() => void stores.routers.readTables(interfaceName)}>{t('Read routing tables')}</button
+            onclick={() => void read()}>{t('Read routing tables')}</button
         >
         <!-- always there, so that nothing moves when a read begins or ends -->
         <button
@@ -337,14 +433,30 @@
                 })}
             {:else if stored !== undefined}
                 {t('Last read {time}', {time: formatDateTime(stored.readAt, stores.i18n.language)})}
+            {:else if crowded}
+                {t('Not read yet: nothing is known about the routes.')}
             {:else}
                 {t('Not read yet: the graph shows every radio device directly at the access point.')}
+            {/if}
+        </span>
+        <!-- its box is there before the value is, and stays empty where no interface reports one -->
+        <span
+            class="hmm-network-duty"
+            class:hmm-network-duty-high={(busiest?.dutyCycle ?? 0) >= ASK_FROM}
+            data-testid="routing-duty-cycle"
+            title={busiest === undefined
+                ? undefined
+                : t('The highest duty cycle the interface reports, read when this opened and after every table')}
+        >
+            {#if busiest !== undefined}
+                {t('Duty cycle {value} %', {value: busiest.dutyCycle})}
+                <span class="hmm-network-duty-name">{busiest.name}</span>
             {/if}
         </span>
     </div>
     <p class="hmm-network-hint">
         {t(
-            'Each router is asked once per read, over the air, with a pause between them; the result is kept until the next read. Entries of battery devices are what the router last heard and may be stale.',
+            'Reading costs duty cycle: each router is asked once, over the air, with a pause between them. The result is kept until the next read. Entries of battery devices are what the router last heard and may be stale.',
         )}
     </p>
     <!-- the list and the line below it are there without a router as well: nothing moves the graph -->
@@ -377,7 +489,28 @@
             >
                 {#snippet children(unit)}
                     {@const labels = placed(unit)}
-                    {#each network.edges as edge (edgeKey(edge))}
+                    {#if crowded && active !== ''}
+                        {#each all.edges as edge (edgeKey(edge))}
+                            {@const a = at(edge.from)}
+                            {@const b = at(edge.to)}
+                            <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} class="hmm-network-edge hmm-network-behind" />
+                        {/each}
+                        {#each drawn.hops as hop (`${hop.from}|${hop.to}`)}
+                            {@const a = at(hop.from)}
+                            {@const b = at(hop.to)}
+                            <line
+                                x1={a.x}
+                                y1={a.y}
+                                x2={b.x}
+                                y2={b.y}
+                                class="hmm-network-edge hmm-network-hop"
+                                data-testid={`hop-${hop.from}-${hop.to}`}
+                            >
+                                <title>{`${label(hop.from)} → ${label(hop.to)} → ${label(active)}`}</title>
+                            </line>
+                        {/each}
+                    {/if}
+                    {#each drawn.edges as edge (edgeKey(edge))}
                         {@const a = at(edge.from)}
                         {@const b = at(edge.to)}
                         {#if edge.connection === 'ip'}
@@ -403,7 +536,7 @@
                         </line>
                     {/each}
                     <g>
-                        {#each network.nodes as node, index (node.id)}
+                        {#each drawn.nodes as node, index (node.id)}
                             {@const p = at(node.id)}
                             <g
                                 class="hmm-network-node hmm-network-{node.kind}"
@@ -444,7 +577,7 @@
                     </g>
                     <!-- over the circles, so that no name is hidden by one; the pointer goes through them -->
                     <g class="hmm-network-texts">
-                        {#each network.edges as edge (edgeKey(edge))}
+                        {#each drawn.edges as edge (edgeKey(edge))}
                             {@const place = labels.edges.get(edgeKey(edge))}
                             {#if place}
                                 <text
@@ -455,7 +588,7 @@
                                 >
                             {/if}
                         {/each}
-                        {#each network.nodes as node (node.id)}
+                        {#each drawn.nodes as node (node.id)}
                             {@const name = labels.nodes.get(node.id)}
                             {#if name && node.id !== active}
                                 <text
@@ -499,6 +632,10 @@
             <p class="hmm-network-detail" data-testid="network-detail" aria-live="polite">
                 {#if activeNode}
                     <strong>{label(activeNode.id)}</strong>: {describe(activeNode)}
+                {:else if crowded}
+                    {t(
+                        'Access points and routers. Choose a device in the list to see its routes here; a router opens its table.',
+                    )}
                 {:else}
                     {t('Point at a device to see its name; a router opens its table, any other device its routes.')}
                 {/if}
@@ -520,65 +657,139 @@
                         'Assumed: no table has a way to it',
                     )}</span
                 >
+                {#if crowded}
+                    <span><span class="hmm-legend-line hmm-legend-hop"></span>{t('Next hop to the device')}</span>
+                {/if}
                 <span><span class="hmm-legend-dot hmm-legend-unverified"></span>{t('Not verified')}</span>
             </figcaption>
         </figure>
 
-        <div class="hmm-network-table-wrap">
-            <table class="hmm-network-table" data-testid="routing-routes">
-                <caption>{t('Routes')}</caption>
-                <thead>
-                    <tr>
-                        <th scope="col">{t('Destination')}</th>
-                        <th scope="col">{t('Router')}</th>
-                        <th scope="col">{t('Connection')}</th>
-                        <th scope="col">{t('Next hop')}</th>
-                        <th scope="col">RSSI</th>
-                        <th scope="col">{t('Neighbour')}</th>
-                        <th scope="col">{t('Verified')}</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {#each routes as route, index (`${route.router}|${route.destination}|${String(index)}`)}
-                        <tr
-                            class:hmm-network-row-focus={focused !== '' &&
-                                (route.destination === focused || route.router === focused)}
-                            class:hmm-network-row-unverified={route.unverified}
-                            data-testid={`route-row-${route.router}-${route.destination}`}
-                        >
-                            <td title={route.destination}
-                                ><NetworkAddress
-                                    name={label(route.destination)}
-                                    address={route.destinationAddress}
-                                    known={names.isKnown(route.destination)}
-                                /></td
-                            >
-                            <td title={route.router}>{label(route.router)}</td>
-                            <td>{connectionText(route.connection)}</td>
-                            <td title={route.hop === 'via' ? route.nextHop : ''}
-                                >{#if route.hop === 'via'}<NetworkAddress
-                                        name={label(route.nextHop)}
-                                        address={route.nextHopAddress}
-                                        known={names.isKnown(route.nextHop)}
-                                    />{:else}{hopText(route.hop)}{/if}</td
-                            >
-                            <td class="hmm-network-num"
-                                >{route.rssi === undefined ? '' : `${String(route.rssi)} dBm`}</td
-                            >
-                            <td>{route.neighbour ? '✔' : ''}</td>
-                            <td>{route.unverified ? '' : '✔'}</td>
-                        </tr>
-                    {:else}
+        <div class="hmm-network-list">
+            <div class="hmm-network-search">
+                <strong id="hmm-routing-list-title">{t('Routes')}</strong>
+                <input
+                    type="search"
+                    class="hmm-input"
+                    placeholder={t('Find a device')}
+                    aria-label={t('Find a device')}
+                    data-testid="routing-search"
+                    bind:value={search}
+                    onkeydown={onsearch}
+                />
+                <span class="hmm-network-count" data-testid="routing-list-count"
+                    >{t('{shown} of {total}', {shown: found.length, total: groups.length})}</span
+                >
+            </div>
+            <div class="hmm-network-table-wrap" bind:this={list}>
+                <table class="hmm-network-table" aria-labelledby="hmm-routing-list-title" data-testid="routing-routes">
+                    <colgroup>
+                        <col />
+                        <col style:width="94px" />
+                        <col style:width="22%" />
+                        <col style:width="74px" />
+                        <col style:width="66px" />
+                        <col style:width="50px" />
+                    </colgroup>
+                    <thead>
                         <tr>
-                            <td colspan="7" class="hmm-network-empty">{t('No routes read yet')}</td>
+                            <th scope="col">{t('Destination')} / {t('Router')}</th>
+                            <th scope="col">{t('Connection')}</th>
+                            <th scope="col">{t('Next hop')}</th>
+                            <th scope="col" class="hmm-network-num">RSSI</th>
+                            <th scope="col" title={t('Neighbour')}>{t('Neighb.')}</th>
+                            <th scope="col" title={t('Verified')}>{t('Verif.')}</th>
                         </tr>
-                    {/each}
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody>
+                        {#each found as group (group.destination)}
+                            {@const id = group.destination}
+                            {@const open = focused === id}
+                            <tr
+                                class="hmm-network-group"
+                                class:hmm-network-row-focus={open}
+                                class:hmm-network-row-unverified={group.unverified}
+                                data-testid={`route-group-${id}`}
+                                onclick={() => void choose(id)}
+                                onpointerenter={(event) => {
+                                    if (event.pointerType !== 'touch') {
+                                        pointed = id;
+                                    }
+                                }}
+                                onpointerleave={() => (pointed = '')}
+                            >
+                                <td title={`${label(id)} ${group.address}`}
+                                    ><button type="button" class="hmm-network-toggle" aria-expanded={open}
+                                        ><span class="hmm-network-arrow" aria-hidden="true">{open ? '▾' : '▸'}</span
+                                        ><NetworkAddress
+                                            name={label(id)}
+                                            address={group.address}
+                                            known={names.isKnown(id)}
+                                        /></button
+                                    ></td
+                                >
+                                <td>{connectionText(group.routes[0]?.connection ?? connections?.[id] ?? 'unknown')}</td>
+                                <td title={sources(group)}
+                                    >{group.routes.length > 0 && group.routes.every((route) => route.hop === 'none')
+                                        ? t('no route')
+                                        : sources(group)}</td
+                                >
+                                <td
+                                    class="hmm-network-num"
+                                    title={group.best === undefined
+                                        ? undefined
+                                        : t('The strongest signal: {router}', {router: label(group.best.router)})}
+                                    >{group.best === undefined ? '' : `${String(group.best.rssi)} dBm`}</td
+                                >
+                                <td></td>
+                                <td></td>
+                            </tr>
+                            {#if open}
+                                {#each [...group.routes].sort((a, b) => (b.rssi ?? -999) - (a.rssi ?? -999) || compare(a.router, b.router)) as route, index (`${route.router}|${String(index)}`)}
+                                    <tr
+                                        class="hmm-network-route"
+                                        class:hmm-network-row-unverified={route.unverified}
+                                        data-testid={`route-row-${route.router}-${id}`}
+                                    >
+                                        <td title={label(route.router)}>{label(route.router)}</td>
+                                        <td>{connectionText(route.connection)}</td>
+                                        <td title={route.hop === 'via' ? label(route.nextHop) : ''}
+                                            >{#if route.hop === 'via'}<NetworkAddress
+                                                    name={label(route.nextHop)}
+                                                    address={route.nextHopAddress}
+                                                    known={names.isKnown(route.nextHop)}
+                                                />{:else}{hopText(route.hop)}{/if}</td
+                                        >
+                                        <td class="hmm-network-num"
+                                            >{route.rssi === undefined ? '' : `${String(route.rssi)} dBm`}</td
+                                        >
+                                        <td>{route.neighbour ? '✔' : ''}</td>
+                                        <td>{route.unverified ? '' : '✔'}</td>
+                                    </tr>
+                                {/each}
+                            {/if}
+                        {:else}
+                            <tr>
+                                <td colspan="6" class="hmm-network-empty"
+                                    >{groups.length === 0
+                                        ? t('No routes read yet')
+                                        : t('No device matches the search')}</td
+                                >
+                            </tr>
+                        {/each}
+                    </tbody>
+                </table>
+            </div>
         </div>
     </div>
 </div>
 
+<ReadTablesDialog
+    bind:open={askOpen}
+    name={busiest?.name ?? ''}
+    dutyCycle={busiest?.dutyCycle ?? 0}
+    count={targets.length}
+    onconfirm={() => void stores.routers.readTables(interfaceName)}
+/>
 <RouterTableDialog bind:open={dialogOpen} {interfaceName} router={dialogRouter} table={stored?.tables[dialogRouter]} />
 
 <style>
@@ -613,6 +824,31 @@
         min-height: 2.8em;
         line-height: 1.4;
         color: var(--hmm-fg-muted);
+    }
+
+    /* wide enough for the value and the name of a transmitter, whether there is one or not */
+    .hmm-network-duty {
+        display: flex;
+        flex: 0 0 170px;
+        flex-direction: column;
+        min-height: 2.8em;
+        line-height: 1.4;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .hmm-network-duty-high {
+        color: var(--hmm-warn);
+        font-weight: 600;
+    }
+
+    .hmm-network-duty-name {
+        overflow: hidden;
+        color: var(--hmm-fg-muted);
+        font-size: var(--hmm-font-size-small);
+        font-weight: 400;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
 
     .hmm-network-hint,
@@ -741,10 +977,22 @@
         stroke-dasharray: 1 6;
     }
 
-    /* a hundred lines from one router: thin, so that the names and the chosen one stand out */
+    /* every router knows nearly every other one: thin, so that the names and the chosen one stand out */
     .hmm-network-crowded {
         stroke: var(--hmm-border-strong);
-        stroke-width: 0.75;
+        stroke-width: 0.6;
+    }
+
+    /* what the active node has nothing to do with, and where a router passes on what is for it */
+    .hmm-network-behind {
+        stroke: var(--hmm-border-muted);
+        stroke-width: 0.5;
+    }
+
+    .hmm-network-hop {
+        stroke: var(--hmm-accent);
+        stroke-width: 1.25;
+        stroke-dasharray: 5 4;
     }
 
     .hmm-network-edge.hmm-network-unverified {
@@ -893,33 +1141,112 @@
         border-top: 1.5px dotted var(--hmm-fg-muted);
     }
 
+    .hmm-legend-hop {
+        border-top: 1.5px dashed var(--hmm-accent);
+    }
+
     .hmm-legend-assumed {
         border-top: 1.5px dotted var(--hmm-border-strong);
     }
 
-    .hmm-network-table-wrap {
+    .hmm-network-list {
+        display: flex;
         flex: 1 1 420px;
+        flex-direction: column;
+        gap: 4px;
         min-width: 0;
-        overflow-x: auto;
     }
 
+    .hmm-network-search {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+    }
+
+    .hmm-network-search .hmm-input {
+        flex: 1 1 120px;
+        min-width: 0;
+        max-width: 320px;
+    }
+
+    .hmm-network-count {
+        color: var(--hmm-fg-muted);
+        font-size: var(--hmm-font-size-small);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+
+    /* as high as the graph beside it, and scrolling in itself */
+    .hmm-network-table-wrap {
+        box-sizing: border-box;
+        height: max(320px, min(720px, 84vh));
+        overflow: auto;
+        border: 1px solid var(--hmm-border-muted);
+        border-radius: var(--hmm-radius);
+    }
+
+    @media (max-width: 600px) {
+        .hmm-network-table-wrap {
+            height: 60vh;
+        }
+    }
+
+    /* columns of a fixed width: unfolding a row moves none of them */
     .hmm-network-table {
         width: 100%;
-        border-collapse: collapse;
+        min-width: 600px;
+        table-layout: fixed;
+        border-collapse: separate;
+        border-spacing: 0;
         font-size: var(--hmm-font-size-grid);
     }
 
-    .hmm-network-table caption {
-        padding-bottom: 4px;
-        font-weight: 600;
+    .hmm-network-table thead th {
+        position: sticky;
+        z-index: 1;
+        top: 0;
+        background: var(--hmm-bg);
+    }
+
+    .hmm-network-group {
+        cursor: pointer;
+    }
+
+    .hmm-network-route td:first-child {
+        padding-left: 34px;
+    }
+
+    .hmm-network-toggle {
+        overflow: hidden;
+        width: 100%;
+        padding: 0;
+        border: 0;
+        background: none;
+        color: inherit;
+        font: inherit;
         text-align: left;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        cursor: pointer;
+    }
+
+    .hmm-network-toggle:focus-visible {
+        outline: 2px solid var(--hmm-focus);
+        outline-offset: -2px;
+    }
+
+    .hmm-network-arrow {
+        display: inline-block;
+        width: 1.2em;
     }
 
     .hmm-network-table th,
     .hmm-network-table td {
         padding: 3px 6px;
         border-bottom: 1px solid var(--hmm-border-muted);
+        overflow: hidden;
         text-align: left;
+        text-overflow: ellipsis;
         white-space: nowrap;
     }
 
@@ -928,7 +1255,7 @@
         font-weight: 600;
     }
 
-    .hmm-network-num {
+    .hmm-network-table .hmm-network-num {
         text-align: right;
     }
 

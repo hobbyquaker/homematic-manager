@@ -8,6 +8,22 @@ Versions before 3.0 are in the [releases](https://github.com/hobbyquaker/homemat
 
 ## [Unreleased]
 
+### Added
+
+- **The graph of all routers says that reading the routing tables costs duty cycle.** Beside the button stands the
+  highest duty cycle the interface reports, read again after every table. From 50 % on, the button asks before it reads.
+  How much one table costs is not known. (@Dodai, #174)
+
+### Changed
+
+- **The graph of all routers should be readable in a large network now.** With nine routers and more than a hundred
+  devices it was one bundle of lines. With more than 60 devices it shows the access points and routers only. A device appears
+  with its routes when it is pointed at or chosen: solid lines lead to the routers that list it, dashed ones to their
+  next hop. Smaller networks are drawn as before. (@Dodai, #174)
+- The list beside the graph has one row per device, with its strongest signal; choosing it unfolds what each router says
+  about it. The list can be searched by name or address, scrolls in itself, and also names the devices that are in no
+  table. (@Dodai, #174)
+
 ## [4.1.0-rc.2] — 2027-01-01
 
 A release candidate. The new view of the routing tables has been tested with an invented table of 150 entries, not with

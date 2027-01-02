@@ -167,23 +167,43 @@ export const radioText = hex;
 /** In the order of a hash table, as a device gives them: every entry once, none beside its kin. */
 const SHUFFLED = ENTRIES.map((_, i) => ENTRIES[(i * 47 + 11) % ENTRIES.length]).filter((entry) => entry !== undefined);
 
+const paramsetOf = (entries: readonly FixtureEntry[]): Readonly<Record<string, string | number | boolean>> =>
+    Object.fromEntries(
+        entries.flatMap((entry, i): Array<[string, string | number | boolean]> => {
+            const n = String(i + 1);
+            return [
+                [`DYNAMIC_ROUTE_IP_DESTINATION_ADDRESS_${n}`, hex(entry.destination)],
+                [`DYNAMIC_ROUTE_NEXT_HOP_ADDRESS_${n}`, hex(entry.nextHop)],
+                [`DYNAMIC_ROUTE_DISTANCE_${n}`, entry.distance],
+                ...(entry.rssi === undefined
+                    ? []
+                    : [[`DYNAMIC_ROUTE_RSSI_${n}`, entry.rssi] satisfies [string, number]]),
+                [`DYNAMIC_ROUTE_IS_NEIGHBOUR_${n}`, entry.neighbour === true],
+                [`DYNAMIC_ROUTE_IS_STATIC_ROUTE_${n}`, false],
+                [`DYNAMIC_ROUTE_IS_MAC_SEQUENCE_NUMBER_VALID_${n}`, entry.valid],
+                [`DYNAMIC_ROUTE_OM_ACCESS_CONTROLLER_${n}`, entry.accessController === true],
+                [`DYNAMIC_ROUTE_OM_ROUTER_${n}`, entry.router === true],
+                [`DYNAMIC_ROUTE_OM_PORTABLE_DEVICE_${n}`, false],
+                [`DYNAMIC_ROUTE_OM_LISTENER_MODE_${n}`, entry.listener],
+                [`DYNAMIC_ROUTE_OM_VALID_${n}`, entry.valid],
+            ];
+        }),
+    );
+
 /** The answer of `getParamset(<router>, "ROUTING_TABLE")`. */
-export const ROUTING_TABLE: Readonly<Record<string, string | number | boolean>> = Object.fromEntries(
-    SHUFFLED.flatMap((entry, i): Array<[string, string | number | boolean]> => {
-        const n = String(i + 1);
-        return [
-            [`DYNAMIC_ROUTE_IP_DESTINATION_ADDRESS_${n}`, hex(entry.destination)],
-            [`DYNAMIC_ROUTE_NEXT_HOP_ADDRESS_${n}`, hex(entry.nextHop)],
-            [`DYNAMIC_ROUTE_DISTANCE_${n}`, entry.distance],
-            ...(entry.rssi === undefined ? [] : [[`DYNAMIC_ROUTE_RSSI_${n}`, entry.rssi] satisfies [string, number]]),
-            [`DYNAMIC_ROUTE_IS_NEIGHBOUR_${n}`, entry.neighbour === true],
-            [`DYNAMIC_ROUTE_IS_STATIC_ROUTE_${n}`, false],
-            [`DYNAMIC_ROUTE_IS_MAC_SEQUENCE_NUMBER_VALID_${n}`, entry.valid],
-            [`DYNAMIC_ROUTE_OM_ACCESS_CONTROLLER_${n}`, entry.accessController === true],
-            [`DYNAMIC_ROUTE_OM_ROUTER_${n}`, entry.router === true],
-            [`DYNAMIC_ROUTE_OM_PORTABLE_DEVICE_${n}`, false],
-            [`DYNAMIC_ROUTE_OM_LISTENER_MODE_${n}`, entry.listener],
-            [`DYNAMIC_ROUTE_OM_VALID_${n}`, entry.valid],
-        ];
-    }),
-);
+export const ROUTING_TABLE = paramsetOf(SHUFFLED);
+
+/**
+ * The table of the nth router of several (the first has {@link ROUTING_TABLE}): each hears the same devices
+ * with a level of its own, and a quarter of the battery devices not at all.
+ */
+export function routingTableOf(n: number): typeof ROUTING_TABLE {
+    if (n === 0) {
+        return ROUTING_TABLE;
+    }
+    return paramsetOf(
+        SHUFFLED.filter(
+            (entry, i) => !(entry.valid && entry.listener !== 'PERMANENT_LISTENER' && (i + n) % 4 === 0),
+        ).map((entry, i) => (entry.rssi === undefined ? entry : {...entry, rssi: -(56 + ((i * 31 + n * 17) % 46))})),
+    );
+}

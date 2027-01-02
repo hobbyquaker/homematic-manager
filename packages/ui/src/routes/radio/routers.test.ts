@@ -194,6 +194,14 @@ describe('the router marker in the device table (task 97)', () => {
     });
 });
 
+/** Unfolds the routes of a destination in the list beside the network graph. */
+async function unfold(destination: string): Promise<void> {
+    const row = screen.getByTestId(`route-group-${destination}`);
+    if (!row.classList.contains('hmm-network-row-focus')) {
+        await fireEvent.click(within(row).getByRole('button'));
+    }
+}
+
 describe('the routing graph of the radio tab (task 98)', () => {
     const AP = '3014F711A0000418971558';
     const SWDO = '0011D3C9A1B2C3';
@@ -246,8 +254,15 @@ describe('the routing graph of the radio tab (task 98)', () => {
         expect(screen.getByTestId(`node-${PLUG}`).classList.contains('hmm-network-router')).toBe(true);
         // the routes beside it
         const routes = within(screen.getByTestId('routing-routes'));
+        expect(routes.queryByTestId(`route-row-${PLUG}-${ETRV}`)).toBeNull();
+        await unfold(ETRV);
         expect(routes.getByTestId(`route-row-${PLUG}-${ETRV}`).textContent).toContain('Wandtaster Diele');
+        // one at a time, and its strongest signal is on its own row
+        expect(routes.getByTestId(`route-group-${SWDO}`).textContent).toContain('-71 dBm');
+        await unfold(SWDO);
+        expect(routes.queryByTestId(`route-row-${PLUG}-${ETRV}`)).toBeNull();
         expect(routes.getByTestId(`route-row-${PLUG}-${SWDO}`).textContent).toContain('-71 dBm');
+        expect(routes.getByTestId(`route-group-${IDLE}`).textContent).toContain('in keiner Tabelle');
         expect(screen.getByTestId('routing-legend').textContent).toContain('Angenommen');
     });
 
@@ -277,8 +292,10 @@ describe('the routing graph of the radio tab (task 98)', () => {
 
         const cells = (id: string): string[] =>
             [...screen.getByTestId(`route-row-${id}`).querySelectorAll('td')].map((cell) => cell.textContent);
-        expect(cells(`${AP}-${DALI}`)[2]).toBe('IP');
-        expect(cells(`${DRAP}-${DRS8}`)[2]).toBe('Kabel');
+        await unfold(DALI);
+        expect(cells(`${AP}-${DALI}`)[1]).toBe('IP');
+        await unfold(DRS8);
+        expect(cells(`${DRAP}-${DRS8}`)[1]).toBe('Kabel');
         const legend = screen.getByTestId('routing-legend').textContent;
         for (const text of ['Funk', 'IP: LAN oder WLAN', 'Kabel']) {
             expect(legend).toContain(text);
@@ -289,8 +306,10 @@ describe('the routing graph of the radio tab (task 98)', () => {
             expect(screen.getByTestId('routing-read').hasAttribute('disabled')).toBe(false);
         });
         await fireEvent.click(screen.getByTestId('routing-read'));
-        const row = await waitFor(() => screen.getByTestId(`route-row-${PLUG}-${SWDO}`));
-        expect([...row.querySelectorAll('td')].map((cell) => cell.textContent)[2]).toBe('Funk');
+        await waitFor(() => screen.getByTestId(`route-group-${SWDO}`));
+        await unfold(SWDO);
+        const row = screen.getByTestId(`route-row-${PLUG}-${SWDO}`);
+        expect([...row.querySelectorAll('td')].map((cell) => cell.textContent)[1]).toBe('Funk');
         // the access points are not asked
         expect(tableReadsOf(transport)).toEqual([['HmIP-RF', PLUG, 'ROUTING_TABLE']]);
     });
@@ -463,7 +482,8 @@ describe('the routing graph of the radio tab (task 98)', () => {
         await waitFor(() => {
             expect(screen.getByTestId(`node-${SWDO}`).classList.contains('hmm-network-focus')).toBe(true);
         });
-        expect(screen.getByTestId(`route-row-${PLUG}-${SWDO}`).classList.contains('hmm-network-row-focus')).toBe(true);
+        expect(screen.getByTestId(`route-group-${SWDO}`).classList.contains('hmm-network-row-focus')).toBe(true);
+        expect(screen.getByTestId(`route-row-${PLUG}-${SWDO}`)).toBeTruthy();
     });
 
     // B-123: one fact in every form the systems give it, and never a parse error
@@ -530,7 +550,9 @@ describe('the routing graph of the radio tab (task 98)', () => {
 
         await fireEvent.click(read);
         const status = screen.getByTestId('routing-read-status');
-        expect(status.textContent).toMatch(/Lese 1 von 2: \S/);
+        await waitFor(() => {
+            expect(status.textContent).toMatch(/Lese 1 von 2: \S/);
+        });
         const states = (): string[] =>
             [PLUG, IDLE].map((id) => screen.getByTestId(`routing-router-${id}`).dataset['state'] ?? '').sort();
         expect(states()).toEqual(['now', 'waiting']);
@@ -549,6 +571,91 @@ describe('the routing graph of the radio tab (task 98)', () => {
         expect(states()).toEqual(['none', 'read']);
         expect(boxes()).toEqual(before);
         expect(read.hasAttribute('disabled')).toBe(false);
+    });
+
+    describe('the duty cycle beside the button', () => {
+        const gateway = {ADDRESS: AP, TYPE: 'HMIP_CCU2', CONNECTED: true, DEFAULT: true};
+
+        async function openGraph(dutyCycle: () => number | undefined): Promise<MockTransport> {
+            const transport = new MockTransport({demo: true});
+            transport.respond('bidcos.interfaces', () => {
+                const value = dutyCycle();
+                return [{...gateway, ...(value === undefined ? {} : {DUTY_CYCLE: value})}];
+            });
+            await mountApp({transport, hash: '#/HmIP-RF/rssi'});
+            await fireEvent.click(await waitFor(() => screen.getByTestId('radio-view-routers')));
+            await fireEvent.click(screen.getByTestId('routers-mode-graph'));
+            await waitFor(() => {
+                expect(screen.getByTestId('routing-read').hasAttribute('disabled')).toBe(false);
+            });
+            return transport;
+        }
+
+        it('says that reading costs duty cycle, shows the value and reads below the threshold', async () => {
+            let value = 49;
+            const transport = await openGraph(() => value);
+            const duty = screen.getByTestId('routing-duty-cycle');
+            await waitFor(() => {
+                expect(duty.textContent).toContain('Duty Cycle 49 %');
+            });
+            expect(duty.textContent).toContain('HMIP_CCU2');
+            expect(screen.getByTestId('routing-network').textContent).toContain('Das Lesen kostet Duty Cycle');
+            expect(screen.getByTestId('routing-read').title).toContain('kostet Duty Cycle');
+            const box = duty.getBoundingClientRect();
+            const get = transport.handlerFor('paramset.get');
+            transport.respond('paramset.get', (...params) => {
+                value = params[2] === 'ROUTING_TABLE' ? 52 : value;
+                return get(...params);
+            });
+            await fireEvent.click(screen.getByTestId('routing-read'));
+            await waitFor(() => {
+                expect(duty.textContent).toContain('Duty Cycle 52 %');
+            });
+            expect(tableReads(transport)).toBe(1);
+            expect(duty.getBoundingClientRect()).toEqual(box);
+        });
+
+        it('asks first from 50 % on, by the value of that moment', async () => {
+            let value = 10;
+            const transport = await openGraph(() => value);
+            value = 50;
+            await fireEvent.click(screen.getByTestId('routing-read'));
+            await waitFor(() => {
+                expect(screen.getByTestId('read-tables-text').textContent).toContain('HMIP_CCU2 liegt bei 50 %');
+            });
+            await fireEvent.click(screen.getByTestId('read-tables-cancel'));
+            expect(tableReads(transport)).toBe(0);
+            await fireEvent.click(screen.getByTestId('routing-read'));
+            await waitFor(() => {
+                expect(screen.getByTestId('read-tables-dialog').hasAttribute('open')).toBe(true);
+            });
+            await fireEvent.click(screen.getByTestId('read-tables-confirm'));
+            await waitFor(() => {
+                expect(tableReads(transport)).toBe(1);
+            });
+        });
+
+        it('shows none where the interface reports none, and reads', async () => {
+            const transport = await openGraph(() => undefined);
+            expect(screen.getByTestId('routing-duty-cycle').textContent.trim()).toBe('');
+            await fireEvent.click(screen.getByTestId('routing-read'));
+            await waitFor(() => {
+                expect(tableReads(transport)).toBe(1);
+            });
+        });
+
+        it('reads although the list of gateways gives no answer, and says nothing about it', async () => {
+            const transport = await openGraph(() => 20);
+            transport.respond('bidcos.interfaces', () => {
+                throw new Error('no answer');
+            });
+            await fireEvent.click(screen.getByTestId('routing-read'));
+            await waitFor(() => {
+                expect(tableReads(transport)).toBe(1);
+            });
+            expect(screen.getByTestId('routing-duty-cycle').textContent).toContain('20 %');
+            expect(document.body.textContent).not.toContain('listBidcosInterfaces');
+        });
     });
 
     it('keeps the last read across a reload, with its time, and reads nothing for it', async () => {
@@ -572,6 +679,7 @@ describe('the routing graph of the radio tab (task 98)', () => {
         await waitFor(() => {
             expect(screen.getByTestId('routing-read-status').textContent).toContain('Zuletzt gelesen');
         });
+        await unfold(ETRV);
         expect(screen.getByTestId(`route-row-${PLUG}-${ETRV}`)).toBeTruthy();
         expect(tableReads(second)).toBe(0);
     });
@@ -710,12 +818,53 @@ describe('a router’s table with 150 entries (B-124)', () => {
         await fireEvent.click(screen.getByTestId('routers-mode-graph'));
         const routes = await waitFor(() => screen.getByTestId('routing-routes'));
         expect(screen.getByTestId<HTMLInputElement>('network-hide-unverified').checked).toBe(true);
-        expect(within(routes).queryByTestId(`route-row-${ROUTER.address}-0A1005`)).toBeNull();
+        expect(within(routes).queryByTestId('route-group-0A1005')).toBeNull();
         await fireEvent.click(screen.getByTestId('network-hide-unverified'));
-        const row = within(routes).getByTestId(`route-row-${ROUTER.address}-0A1005`);
+        const row = within(routes).getByTestId('route-group-0A1005');
         expect(row.classList.contains('hmm-network-row-unverified')).toBe(true);
         expect(row.textContent).toContain('keine Route');
         expect(screen.queryByTestId('node-000000')).toBeNull();
+    });
+
+    it('draws the access points and routers of a large network, and a device when it is pointed at or chosen', async () => {
+        const dialog = await openTable();
+        await fireEvent.keyDown(dialog, {key: 'Escape'});
+        await fireEvent.click(screen.getByTestId('routers-mode-graph'));
+        const graph = await waitFor(() => screen.getByTestId('routing-graph'));
+        const nodes = (): number => graph.querySelectorAll('.hmm-network-node').length;
+        // the central, two access points, the router and the 18 plugs its table calls routers
+        await waitFor(() => {
+            expect(nodes()).toBe(22);
+        });
+        expect(graph.querySelector('.hmm-network-device')).toBeNull();
+        const lamp = DEVICES.find((device) => device.name === 'Fenster Atelier')!;
+        const row = screen.getByTestId(`route-group-${lamp.address}`);
+        const place = (): string => graph.querySelector(`[data-testid="node-${ROUTER.address}"] circle`)!.outerHTML;
+        const before = place();
+
+        await fireEvent.pointerEnter(row);
+        expect(nodes()).toBe(23);
+        expect(screen.getByTestId('network-detail').textContent).toContain('Fenster Atelier');
+        expect(screen.queryByTestId(`route-row-${ROUTER.address}-${lamp.address}`)).toBeNull();
+        await fireEvent.pointerLeave(row);
+        expect(nodes()).toBe(22);
+
+        const search = screen.getByTestId('routing-search');
+        await fireEvent.input(search, {target: {value: 'atelier fenster'}});
+        expect(screen.getByTestId('routing-list-count').textContent).toBe('1 von 151');
+        await fireEvent.keyDown(search, {key: 'Enter'});
+        expect(nodes()).toBe(23);
+        expect(place()).toBe(before);
+        expect(screen.getByTestId(`route-row-${ROUTER.address}-${lamp.address}`)).toBeTruthy();
+        expect(screen.getByTestId(`edge-${ROUTER.address}-${lamp.address}`)).toBeTruthy();
+        // its radio address finds it as well, and nonsense nothing
+        await fireEvent.input(search, {target: {value: radioText(lamp.radio).toLowerCase()}});
+        expect(screen.getByTestId('routing-list-count').textContent).toBe('1 von 151');
+        await fireEvent.input(search, {target: {value: 'gibt es nicht'}});
+        expect(screen.getByTestId('routing-routes').textContent).toContain('Kein Gerät passt zur Suche');
+        // once more on the node lets go of it
+        await fireEvent.click(screen.getByTestId(`node-${lamp.address}`));
+        expect(nodes()).toBe(22);
     });
 
     it('names a device that is chosen in the list in the graph, with the next hop', async () => {

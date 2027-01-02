@@ -1,6 +1,15 @@
 import {describe, expect, it} from 'vitest';
 
-import {layoutNetwork, routingNetwork, routingResolver, separate, type RoutingNetwork} from './routingNetwork.js';
+import {
+    groupRoutes,
+    layoutNetwork,
+    layoutOverview,
+    overviewOf,
+    routingNetwork,
+    routingResolver,
+    type NetworkNode,
+    type RoutingNetwork,
+} from './routingNetwork.js';
 import type {RoutingEntry} from './routingTable.js';
 
 function entry(
@@ -277,22 +286,77 @@ describe('the merged routing network (task 98)', () => {
         expect(network.routes).toHaveLength(1);
     });
 
-    it('moves circles apart that overlap, the fixed one and those with room excepted', () => {
-        const at = (x: number, y: number): {x: number; y: number; ring: number} => ({x, y, ring: 1});
-        const before = new Map([
-            ['AP', at(100, 100)],
-            ['a', at(104, 100)],
-            ['b', at(104, 100)],
-            ['c', at(30, 30)],
-        ]);
-        const after = separate(before, () => 10, 200, 'AP');
-        expect(after.get('AP')).toEqual(at(100, 100));
-        expect(after.get('c')).toEqual(at(30, 30));
+    it('shows access points and routers alone, and a device only with its own links and next hops', () => {
+        const network = routingNetwork({
+            accessPoint: 'AP',
+            devices: ['a', 'b', 'lost', 'R1', 'R2'],
+            tables: [
+                {
+                    router: 'R1',
+                    entries: [
+                        entry('AP', 'AP', 1, {rssi: -50}),
+                        entry('R2', 'R2', 1, {rssi: -60}),
+                        entry('a', 'R2', 5, {rssi: -90, isNeighbour: true}),
+                        entry('b', 'b', 1, {rssi: -70}),
+                    ],
+                },
+                {router: 'R2', entries: [entry('a', 'a', 1, {rssi: -55})]},
+            ],
+        });
+        const all = overviewOf(network, '');
+        expect(all.nodes.map((node) => node.id).sort()).toEqual(['AP', 'R1', 'R2']);
+        expect(edgeKeys({...network, edges: all.edges})).toEqual(['R1-AP', 'R1-R2']);
+        expect(all.hops).toEqual([]);
+
+        const a = overviewOf(network, 'a');
+        expect(a.nodes.map((node) => node.id).sort()).toEqual(['AP', 'R1', 'R2', 'a']);
+        expect(edgeKeys({...network, edges: a.edges})).toEqual(['R1-a', 'R2-a']);
+        expect(a.hops).toEqual([{from: 'R1', to: 'R2'}]);
+        // one that no table lists hangs on the access point, as an assumption
+        expect(edgeKeys({...network, edges: overviewOf(network, 'lost').edges})).toEqual(['AP-lost?']);
+    });
+
+    it.each([1, 9, 20, 40, 80])('gives %i routers a place each, and moves none when a device is shown', (count) => {
+        const node = (id: string, kind: NetworkNode['kind']): NetworkNode => ({
+            id,
+            kind,
+            listed: true,
+            unverified: false,
+        });
+        const nodes = [
+            ...['AP', 'AP2', 'AP3'].map((id) => node(id, 'access-point')),
+            ...Array.from({length: count}, (_, i) => node(`R${String(i)}`, 'router')),
+        ];
+        const compare = (a: string, b: string): number => a.localeCompare(b, 'en', {numeric: true});
+        const before = layoutOverview(nodes, 640, compare);
+        const after = layoutOverview([...nodes, node('device', 'device')], 640, compare);
+        expect(after.get('device')).toEqual({x: 320, y: 320, ring: 0});
+        for (const [id, place] of before) {
+            expect(after.get(id)).toEqual(place);
+        }
         const points = [...after.values()];
         points.forEach((p, i) => {
+            expect(Math.min(p.x, p.y, 640 - p.x, 640 - p.y)).toBeGreaterThan(16);
             for (const q of points.slice(i + 1)) {
-                expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeGreaterThanOrEqual(22.5);
+                expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeGreaterThan(26);
             }
         });
+    });
+
+    it('groups the routes by destination, with the strongest signal and the devices in no table', () => {
+        const network = routingNetwork({
+            accessPoint: 'AP',
+            devices: ['a', 'lost'],
+            tables: [
+                {router: 'R1', entries: [entry('a', 'a', 1, {rssi: -90}), entry('x', '000000', 7, {omValid: false})]},
+                {router: 'R2', entries: [entry('a', 'a', 1, {rssi: -55})]},
+            ],
+        });
+        const groups = new Map(groupRoutes(network, ['a', 'lost']).map((group) => [group.destination, group]));
+        expect([...groups.keys()]).toEqual(['a', 'lost', 'x']);
+        expect(groups.get('a')).toMatchObject({address: 'a', unverified: false, best: {router: 'R2', rssi: -55}});
+        expect(groups.get('a')?.routes).toHaveLength(2);
+        expect(groups.get('lost')).toMatchObject({address: '', routes: [], unverified: false, best: undefined});
+        expect(groups.get('x')).toMatchObject({unverified: true, best: undefined});
     });
 });

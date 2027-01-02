@@ -10,7 +10,7 @@
 import {startForTest, type TestHost} from 'homematic-manager';
 import type {Page} from '@playwright/test';
 
-import {DEVICES, ROUTER, ROUTING_TABLE} from '../../../../packages/ui/test/fixtures/routingTable150.js';
+import {DEVICES, ROUTER, routingTableOf} from '../../../../packages/ui/test/fixtures/routingTable150.js';
 import {expect, simulatorReady, test} from './fixtures.js';
 
 const BOOL = {TYPE: 'BOOL', OPERATIONS: 3, FLAGS: 1, DEFAULT: false, MIN: false, MAX: true};
@@ -81,19 +81,33 @@ function simulatorOptions(routers: number): Record<string, unknown> {
 type Answer = 'table' | 'silent' | 'never';
 
 /** Answers the reads of a routing table, the nth one as told; everything else goes to the backend and back. */
-async function answerRoutingTable(page: Page, answers: readonly Answer[], asked: unknown[]): Promise<void> {
+async function answerRoutingTable(
+    page: Page,
+    answers: readonly Answer[],
+    asked: unknown[],
+    dutyCycle: number | undefined,
+): Promise<void> {
     await page.routeWebSocket(/.*/, (socket) => {
         const server = socket.connectToServer();
         socket.onMessage((message) => {
             const frame = JSON.parse(String(message)) as {id?: number; m?: string; p?: unknown[]};
+            if (frame.m === 'bidcos.interfaces' && dutyCycle !== undefined) {
+                // every table costs something
+                const gateway = {ADDRESS: 'HmIP-RCV-1', TYPE: 'HMIP_CCU2', CONNECTED: true, DEFAULT: true};
+                socket.send(
+                    JSON.stringify({t: 'res', id: frame.id, r: [{...gateway, DUTY_CYCLE: dutyCycle + asked.length}]}),
+                );
+                return;
+            }
             if (frame.m !== 'paramset.get' || frame.p?.[2] !== 'ROUTING_TABLE') {
                 server.send(message);
                 return;
             }
-            const answer = answers[asked.length] ?? 'table';
+            const nth = asked.length;
+            const answer = answers[nth] ?? 'table';
             asked.push(frame.p[1]);
             if (answer === 'table') {
-                socket.send(JSON.stringify({t: 'res', id: frame.id, r: ROUTING_TABLE}));
+                socket.send(JSON.stringify({t: 'res', id: frame.id, r: routingTableOf(nth)}));
             } else if (answer === 'silent') {
                 const error = {message: 'HmIP-RF: getParamset: Invalid XML-RPC message', kind: 'connection'};
                 socket.send(JSON.stringify({t: 'err', id: frame.id, e: error}));
@@ -115,7 +129,11 @@ test.afterEach(async () => {
 /** Opens the list of routers; what is returned fills with the routers that are asked for their table. */
 async function start(
     page: Page,
-    {language = 'de', answers = ['table']}: {language?: 'de' | 'en'; answers?: readonly Answer[]} = {},
+    {
+        language = 'de',
+        answers = ['table'],
+        dutyCycle,
+    }: {language?: 'de' | 'en'; answers?: readonly Answer[]; dutyCycle?: number} = {},
 ): Promise<unknown[]> {
     const asked: unknown[] = [];
     host = await startForTest({
@@ -123,7 +141,7 @@ async function start(
         simulatorOptions: simulatorOptions(answers.length),
         connection: {rega: true, language},
     });
-    await answerRoutingTable(page, answers, asked);
+    await answerRoutingTable(page, answers, asked, dutyCycle);
     await page.goto(`${host.url}#/HmIP-RF/rssi`);
     await page.getByTestId('radio-view-routers').click();
     await expect(page.getByTestId(`routing-table-${ROUTER.address}`)).toBeEnabled();
@@ -248,4 +266,79 @@ test('reading nine routers shows each result at once, names the one being read, 
     // longer than the pause between two routers: nobody else is asked
     await page.waitForTimeout(2500);
     expect(asked).toHaveLength(3);
+});
+
+test('the graph of nine routers shows them alone, and a device with its routes when it is chosen', async ({
+    page,
+}, testInfo) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    const asked = await start(page, {answers: Array<Answer>(9).fill('table'), dutyCycle: 42});
+    await page.getByTestId('routers-mode-graph').click();
+    const graph = page.getByTestId('routing-graph');
+    const nodes = graph.locator('.hmm-network-node');
+    const duty = page.getByTestId('routing-duty-cycle');
+    await expect(duty).toContainText('Duty Cycle 42 %');
+    const place = async (): Promise<unknown> => [await graph.boundingBox(), await duty.boundingBox()];
+    const before = await place();
+
+    await page.getByTestId('routing-read').click();
+    await expect(duty).toContainText('Duty Cycle 43 %');
+    await expect(page.locator('[data-state="read"]')).toHaveCount(9, {timeout: 40_000});
+    await expect(duty).toContainText('Duty Cycle 51 %');
+    expect(asked).toHaveLength(9);
+    expect(await place()).toEqual(before);
+    // the central, two access points, nine routers and the plugs the tables call routers
+    await expect(nodes).toHaveCount(3 + 19);
+    await expect(page.getByTestId('routing-list-count')).toHaveText('151 von 151');
+    await page.screenshot({path: testInfo.outputPath('overview-light.png')});
+
+    const search = page.getByTestId('routing-search');
+    await search.fill('fenster biblio');
+    await expect(page.getByTestId('routing-list-count')).toHaveText('1 von 151');
+    await search.press('Enter');
+    const chosen = page.locator('.hmm-network-row-focus');
+    await expect(chosen).toContainText('Fenster Bibliothek');
+    await expect(nodes).toHaveCount(23);
+    await expect(page.getByTestId('network-detail')).toContainText('Fenster Bibliothek');
+    expect(await page.locator('.hmm-network-route').count()).toBeGreaterThan(4);
+    expect(await place()).toEqual(before);
+    await page.screenshot({path: testInfo.outputPath('device-light.png')});
+    await page.emulateMedia({colorScheme: 'dark'});
+    await search.fill('');
+    await page.screenshot({path: testInfo.outputPath('device-dark.png')});
+    await chosen.click();
+    // it is shown as long as the pointer is on its row
+    await page.mouse.move(5, 5);
+    await expect(nodes).toHaveCount(22);
+
+    // half of the duty cycle is used: now it asks first
+    await page.getByTestId('routing-read').click();
+    const question = page.getByTestId('read-tables-dialog');
+    await expect(question).toContainText('Der Duty Cycle von HMIP_CCU2 liegt bei 51 %.');
+    await page.screenshot({path: testInfo.outputPath('question-dark.png')});
+    await page.getByTestId('read-tables-cancel').click();
+    await expect(question).toBeHidden();
+    expect(asked).toHaveLength(9);
+});
+
+test('the graph and the list of a large network fit a phone', async ({browser}, testInfo) => {
+    const context = await browser.newContext({viewport: {width: 390, height: 844}, hasTouch: true});
+    const page = await context.newPage();
+    await start(page, {language: 'en', answers: ['table', 'table'], dutyCycle: 12});
+    await page.getByTestId('routers-mode-graph').click();
+    await page.getByTestId('routing-read').tap();
+    await expect(page.locator('[data-state="read"]')).toHaveCount(2);
+    const list = page.getByTestId('routing-routes').locator('..');
+    await list.scrollIntoViewIfNeeded();
+    for (const part of [list, page.getByTestId('routing-graph'), page.getByTestId('routing-search')]) {
+        const box = await part.boundingBox();
+        expect((box?.x ?? 0) + (box?.width ?? 999)).toBeLessThanOrEqual(390);
+    }
+    await page.getByTestId('routing-search').fill('stehlampe atelier');
+    await page.getByTestId('routing-search').press('Enter');
+    await expect(page.locator('.hmm-network-row-focus')).toContainText('Stehlampe Atelier');
+    await page.screenshot({path: testInfo.outputPath('phone-list.png')});
+    await page.getByTestId('routing-graph').scrollIntoViewIfNeeded();
+    await page.screenshot({path: testInfo.outputPath('phone-graph.png')});
+    await context.close();
 });

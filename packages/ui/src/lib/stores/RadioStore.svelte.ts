@@ -158,6 +158,29 @@ export class RadioStore {
     }
 
     /**
+     * Reads the gateway list again for its duty cycle, which the interface process answers without a frame
+     * on air. Without an answer the list stays as it is: nobody asked for it, so there is no notice.
+     */
+    async refreshGateways(interfaceName: string): Promise<void> {
+        try {
+            await this.#loadGateways(interfaceName);
+        } catch {
+            // the last known list stays
+        }
+    }
+
+    /** The gateway with the highest duty cycle, `undefined` where none reports one. */
+    busiestGateway(interfaceName: string): {name: string; dutyCycle: number} | undefined {
+        let busiest: {name: string; dutyCycle: number} | undefined;
+        for (const {ADDRESS, TYPE, DUTY_CYCLE} of this.gateways(interfaceName)) {
+            if (typeof DUTY_CYCLE === 'number' && DUTY_CYCLE > (busiest?.dutyCycle ?? -1)) {
+                busiest = {name: TYPE === '' ? ADDRESS : TYPE, dutyCycle: DUTY_CYCLE};
+            }
+        }
+        return busiest;
+    }
+
+    /**
      * Reads the matrix and the gateway list. `listBidcosInterfaces` is asked first, because its
      * answer names the access point the HmIP values are filed against - without it they have no
      * counterpart and are dropped.

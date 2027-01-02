@@ -1502,10 +1502,31 @@ export const UI_MESSAGES: MessageCatalogue = {
         de: 'Die Router konnten nicht gelesen werden. Aktualisieren Sie die Liste und versuchen Sie es erneut.',
         en: 'The routers could not be read. Refresh the list and try again.',
     },
-    'Each table is read from its router over the air, one after the other': {
-        de: 'Jede Tabelle wird per Funk von ihrem Router gelesen, eine nach der anderen',
-        en: 'Each table is read from its router over the air, one after the other',
+    'Each table is read from its router over the air, one after the other: costs duty cycle': {
+        de: 'Jede Tabelle wird per Funk von ihrem Router gelesen, eine nach der anderen: kostet Duty Cycle',
+        en: 'Each table is read from its router over the air, one after the other: costs duty cycle',
     },
+    'The highest duty cycle the interface reports, read when this opened and after every table': {
+        de: 'Der höchste Duty Cycle, den die Schnittstelle meldet, gelesen beim Öffnen und nach jeder Tabelle',
+        en: 'The highest duty cycle the interface reports, read when this opened and after every table',
+    },
+    'Read the routing tables now?': {de: 'Routing-Tabellen jetzt lesen?', en: 'Read the routing tables now?'},
+    'The duty cycle of {name} is at {value} %.': {
+        de: 'Der Duty Cycle von {name} liegt bei {value} %.',
+        en: 'The duty cycle of {name} is at {value} %.',
+    },
+    'Reading asks {count} routers over the air and uses more of it. At 100 % the system cannot send anything until the value has gone down again.':
+        {
+            de: {
+                one: 'Das Lesen fragt {count} Router per Funk und verbraucht weiteren Duty Cycle. Bei 100 % kann das System nichts mehr senden, bis der Wert wieder gesunken ist.',
+                other: 'Das Lesen fragt {count} Router per Funk und verbraucht weiteren Duty Cycle. Bei 100 % kann das System nichts mehr senden, bis der Wert wieder gesunken ist.',
+            },
+            en: {
+                one: 'Reading asks {count} router over the air and uses more of it. At 100 % the system cannot send anything until the value has gone down again.',
+                other: 'Reading asks {count} routers over the air and uses more of it. At 100 % the system cannot send anything until the value has gone down again.',
+            },
+        },
+    'Read anyway': {de: 'Trotzdem lesen', en: 'Read anyway'},
     'Reading {done} of {total}: {router}': {
         de: 'Lese {done} von {total}: {router}',
         en: 'Reading {done} of {total}: {router}',
@@ -1535,10 +1556,10 @@ export const UI_MESSAGES: MessageCatalogue = {
         de: 'Noch nicht gelesen: der Graph zeigt jedes Funkgerät direkt am Access Point.',
         en: 'Not read yet: the graph shows every radio device directly at the access point.',
     },
-    'Each router is asked once per read, over the air, with a pause between them; the result is kept until the next read. Entries of battery devices are what the router last heard and may be stale.':
+    'Reading costs duty cycle: each router is asked once, over the air, with a pause between them. The result is kept until the next read. Entries of battery devices are what the router last heard and may be stale.':
         {
-            de: 'Jeder Router wird pro Lesen einmal per Funk gefragt, mit einer Pause dazwischen; das Ergebnis bleibt bis zum nächsten Lesen. Einträge von Batteriegeräten sind, was der Router zuletzt gehört hat, und können veraltet sein.',
-            en: 'Each router is asked once per read, over the air, with a pause between them; the result is kept until the next read. Entries of battery devices are what the router last heard and may be stale.',
+            de: 'Das Lesen kostet Duty Cycle: Jeder Router wird einmal per Funk gefragt, mit einer Pause dazwischen. Das Ergebnis bleibt bis zum nächsten Lesen. Einträge von Batteriegeräten sind, was der Router zuletzt gehört hat, und können veraltet sein.',
+            en: 'Reading costs duty cycle: each router is asked once, over the air, with a pause between them. The result is kept until the next read. Entries of battery devices are what the router last heard and may be stale.',
         },
     'Not answered': {de: 'Nicht geantwortet', en: 'Not answered'},
     Radio: {de: 'Funk', en: 'Radio'},
@@ -1557,6 +1578,26 @@ export const UI_MESSAGES: MessageCatalogue = {
         de: 'Zeigen Sie auf ein Gerät, um seinen Namen zu sehen. Ein Router öffnet seine Tabelle, jedes andere Gerät zeigt seine Routen.',
         en: 'Point at a device to see its name; a router opens its table, any other device its routes.',
     },
+    'Not read yet: nothing is known about the routes.': {
+        de: 'Noch nicht gelesen: über die Routen ist nichts bekannt.',
+        en: 'Not read yet: nothing is known about the routes.',
+    },
+    'Access points and routers. Choose a device in the list to see its routes here; a router opens its table.': {
+        de: 'Access Points und Router. Wählen Sie ein Gerät in der Liste, um seine Routen hier zu sehen. Ein Router öffnet seine Tabelle.',
+        en: 'Access points and routers. Choose a device in the list to see its routes here; a router opens its table.',
+    },
+    'Next hop to the device': {de: 'Nächster Hop zum Gerät', en: 'Next hop to the device'},
+    'Find a device': {de: 'Gerät suchen', en: 'Find a device'},
+    '{shown} of {total}': {de: '{shown} von {total}', en: '{shown} of {total}'},
+    'Neighb.': {de: 'Nachb.', en: 'Neighb.'},
+    'Verif.': {de: 'Gepr.', en: 'Verif.'},
+    'in no table': {de: 'in keiner Tabelle', en: 'in no table'},
+    '{count} routers': {
+        de: {one: '{count} Router', other: '{count} Router'},
+        en: {one: '{count} router', other: '{count} routers'},
+    },
+    'The strongest signal: {router}': {de: 'Das stärkste Signal: {router}', en: 'The strongest signal: {router}'},
+    'No device matches the search': {de: 'Kein Gerät passt zur Suche', en: 'No device matches the search'},
     'No routes read yet': {de: 'Noch keine Routen gelesen', en: 'No routes read yet'},
     'The router did not answer in time. The system ends the read after about 30 seconds.': {
         de: 'Der Router hat nicht in der Zeit geantwortet. Das System beendet die Abfrage nach etwa 30 Sekunden.',

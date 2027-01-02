@@ -328,7 +328,7 @@ export function routingNetwork(input: RoutingNetworkInput): RoutingNetwork {
     return {accessPoint: ap, nodes: [...nodes.values()], edges: [...edges.values()], routes};
 }
 
-/** From here on the drawing uses small circles, and names and values only where there is room. */
+/** From here on the drawing is an overview, see {@link overviewOf}. */
 export const CROWDED = 60;
 
 /** A node's place in the drawing. */
@@ -396,9 +396,8 @@ export function layoutNetwork(network: RoutingNetwork, size: number): Map<string
 
     // every node gets the share of the circle its branch needs. What has something behind it stays
     // near the middle, by its hops; what ends a branch goes to the edge, where there is room for its
-    // name - in two rows once there are many, in three in a large network, so that neighbours are not
-    // side by side
-    const rows = total > CROWDED ? [0.45, 0.375, 0.3] : total > 8 ? [0.43, 0.33] : [0.43];
+    // name - in two rows once there are many, so that neighbours are not side by side
+    const rows = total > 8 ? [0.43, 0.33] : [0.43];
     let leaf = 0;
     const place = (id: string, from: number): void => {
         const share = (leavesBehind(id) / total) * 2 * Math.PI;
@@ -430,43 +429,122 @@ export function layoutNetwork(network: RoutingNetwork, size: number): Map<string
 }
 
 /**
- * Moves circles that overlap apart, each pair by half of what is missing; `fixed` stays. What has room
- * already is not touched, so a small network keeps its layout.
+ * What a large network shows of itself: the access points and the routers with the links among them, and
+ * with `active` that node's links only - a device's lines to the routers that list it, a router's to the
+ * other routers. Everything at once is several hundred lines in one bundle.
  */
-export function separate(
-    positions: ReadonlyMap<string, NodePosition>,
-    radiusOf: (id: string) => number,
-    size: number,
-    fixed: string,
-): Map<string, NodePosition> {
-    const GAP = 3;
-    const points = [...positions].map(([id, {x, y, ring}]) => ({id, x, y, ring, r: radiusOf(id)}));
-    const inside = (value: number, r: number): number => Math.min(Math.max(value, r + 1), size - r - 1);
-    for (let round = 0; round < 60; round += 1) {
-        let moved = 0;
-        for (const [i, a] of points.entries()) {
-            for (const b of points.slice(i + 1)) {
-                const need = a.r + b.r + GAP;
-                const dx = b.x - a.x;
-                const dy = b.y - a.y;
-                const apart = Math.hypot(dx, dy);
-                if (apart >= need - 0.01) {
-                    continue;
-                }
-                moved += 1;
-                // two on the same spot part sideways
-                const [ux, uy] = apart === 0 ? [1, 0] : [dx / apart, dy / apart];
-                const push = need - apart;
-                const share = a.id === fixed ? 0 : b.id === fixed ? 1 : 0.5;
-                a.x = inside(a.x - ux * push * share, a.r);
-                a.y = inside(a.y - uy * push * share, a.r);
-                b.x = inside(b.x + ux * push * (1 - share), b.r);
-                b.y = inside(b.y + uy * push * (1 - share), b.r);
-            }
-        }
-        if (moved === 0) {
-            break;
+export function overviewOf(
+    network: RoutingNetwork,
+    active: string,
+): {readonly nodes: NetworkNode[]; readonly edges: NetworkEdge[]; readonly hops: NetworkHop[]} {
+    const nodes = network.nodes.filter((node) => node.kind !== 'device' || node.id === active);
+    const shown = new Set(nodes.map((node) => node.id));
+    const edges = network.edges.filter(
+        (edge) =>
+            shown.has(edge.from) && shown.has(edge.to) && (active === '' || edge.from === active || edge.to === active),
+    );
+    // where a router sends what is for the active node, if not to the node itself
+    const hops = new Map<string, NetworkHop>();
+    for (const route of network.routes) {
+        if (
+            active !== '' &&
+            route.destination === active &&
+            route.hop === 'via' &&
+            route.nextHop !== active &&
+            shown.has(route.nextHop)
+        ) {
+            hops.set(pairKey(route.router, route.nextHop), {from: route.router, to: route.nextHop});
         }
     }
-    return new Map(points.map(({id, x, y, ring}) => [id, {x, y, ring}]));
+    return {nodes, edges, hops: [...hops.values()]};
+}
+
+/** A router's next hop on the way to the active node. */
+export interface NetworkHop {
+    readonly from: string;
+    readonly to: string;
+}
+
+/**
+ * The places of an overview: the routers on a circle, the access points on a smaller one, each in a gap
+ * between two routers, and the middle free for the device whose routes are shown. Nobody moves when one is.
+ */
+export function layoutOverview(
+    nodes: readonly NetworkNode[],
+    size: number,
+    compare: (a: string, b: string) => number,
+): Map<string, NodePosition> {
+    const centre = size / 2;
+    const of = (kind: NetworkNodeKind): string[] =>
+        nodes
+            .filter((node) => node.kind === kind)
+            .map((node) => node.id)
+            .sort(compare);
+    const routers = of('router');
+    const accessPoints = of('access-point');
+    const positions = new Map<string, NodePosition>();
+    const place = (id: string, angle: number, radius: number, ring: number): void => {
+        positions.set(id, {
+            x: centre + size * radius * Math.cos(angle),
+            y: centre + size * radius * Math.sin(angle),
+            ring,
+        });
+    };
+    const top = -Math.PI / 2;
+    const step = (2 * Math.PI) / Math.max(routers.length, 1);
+    // more of them than have room side by side stand in two or three rows
+    const rows = routers.length > 60 ? [0.45, 0.385, 0.32] : routers.length > 28 ? [0.44, 0.36] : [0.41];
+    for (const [i, id] of routers.entries()) {
+        place(id, top + i * step, rows[i % rows.length] ?? 0.41, 2);
+    }
+    for (const [i, id] of accessPoints.entries()) {
+        const angle = (i * 2 * Math.PI) / accessPoints.length;
+        // with few routers there are not enough gaps for one each
+        const gap =
+            routers.length < 2 * accessPoints.length
+                ? angle + Math.PI / accessPoints.length
+                : (Math.floor(angle / step) + 0.5) * step;
+        place(id, top + gap, accessPoints.length > 8 ? 0.24 : 0.19, 1);
+    }
+    for (const node of nodes) {
+        if (node.kind === 'device') {
+            positions.set(node.id, {x: centre, y: centre, ring: 0});
+        }
+    }
+    return positions;
+}
+
+/** A destination with everything the routers say about it: one row of the list, the routes folded below it. */
+export interface RouteGroup {
+    readonly destination: string;
+    /** As the tables write it, `''` where none lists it. */
+    readonly address: string;
+    readonly routes: readonly NetworkRoute[];
+    /** The route with the strongest signal, `undefined` where no router measured one. */
+    readonly best: NetworkRoute | undefined;
+    /** No router has a verified entry for it. */
+    readonly unverified: boolean;
+}
+
+/** The routes by destination, and the nodes in `also` that are in no table with no route. */
+export function groupRoutes(network: RoutingNetwork, also: readonly string[] = []): RouteGroup[] {
+    const found = new Map<string, NetworkRoute[]>(also.map((id) => [id, []]));
+    for (const route of network.routes) {
+        const routes = found.get(route.destination);
+        if (routes) {
+            routes.push(route);
+        } else {
+            found.set(route.destination, [route]);
+        }
+    }
+    return [...found].map(([destination, routes]) => ({
+        destination,
+        address: routes.find((route) => route.destinationAddress !== '')?.destinationAddress ?? '',
+        routes,
+        best: routes.reduce<NetworkRoute | undefined>(
+            (best, route) => (route.rssi !== undefined && route.rssi > (best?.rssi ?? -Infinity) ? route : best),
+            undefined,
+        ),
+        unverified: routes.length > 0 && routes.every((route) => route.unverified),
+    }));
 }
